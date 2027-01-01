@@ -16,3 +16,7 @@ Rodar: `bun index.tsx` (porta 3000)
 ## App Android
 
 `android/` tem o código do app (abre o site em tela cheia pelo Chrome). `android/montar.sh` monta e assina; a chave de assinatura fica fora do repositório. O arquivo pronto é servido em `/rubrum-finance.apk`.
+
+## Comandos da R.U.B
+
+`rub-comandos.ts` entende os pedidos que fazem algo (anotar, lista, metas, saldo, tema, abrir tela) e as perguntas sobre os gastos. Ele devolve `act`, que `doAct`, em `client.ts`, executa e sabe desfazer. Cada frase nova entra na lista de comandos de `testes/verificar.ts`.

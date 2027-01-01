@@ -1,6 +1,6 @@
 // R.U.B, a auxiliar do Rubrum Finance. Entende a frase, lê os números do app e responde. Roda no aparelho.
 // Enviada como texto: não pode usar nada de fora. `app` traz os números; `med`, o resultado da busca na lista de remédios.
-export function rub(BASE: any[]) {
+export function rub(BASE: any[], comandos: any) {
   const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   // ── Coisas que a gente compra: [como se fala, tipo, preço de partida em reais (estimativa), é essencial?] ──
   const THINGS: [RegExp, string, number, string?][] = [
@@ -143,8 +143,12 @@ export function rub(BASE: any[]) {
     return { ...say(app.A.level, app.A.title, `${head} ${app.A.text}`), chips, hold };
   }
 
-  function reply(text: string, app: any, last: any, med: any): any {
-    const t = plain(text).replace(/[!?]+/g, " ").replace(/\s+/g, " ").trim(), A = app.A, brl = app.brl, R = (v: number) => brl(v).replace(/,00$/, ""), g = (a: string, b: string) => (A.group ? a : b);
+  const CMD = comandos({ plain, money, thing, say, when });
+  // Valor por extenso: "trinta e cinco reais"
+  const EXT: any = { um: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 }, EW = Object.keys(EXT).join("|");
+  const digits = (s: string) => s.replace(new RegExp(`\\b((?:${EW}|mil)(?:\\s+(?:e\\s+)?(?:${EW}|mil))*)\\s+(reais|real|contos?|pilas?|paus?)\\b`, "gi"), (_: string, w: string, u: string) => { let tot = 0, cur = 0; for (const x of plain(w).split(/\s+/)) if (x === "mil") { tot += (cur || 1) * 1000; cur = 0; } else if (x !== "e") cur += EXT[x]; return `${tot + cur} ${u}`; });
+  function reply(text0: string, app: any, last: any, med: any): any {
+    const text = digits(text0), t = plain(text).replace(/[!?]+/g, " ").replace(/\s+/g, " ").trim(), A = app.A, brl = app.brl, R = (v: number) => brl(v).replace(/,00$/, ""), g = (a: string, b: string) => (A.group ? a : b);
     // Vida vem antes de dinheiro
     if (/\b(me matar|suicid|tirar minha vida|nao quero (mais )?viver|acabar com tudo|me machucar|quero morrer|overdose)/.test(t)) return say("care", "Você importa mais que qualquer conta", "O que você escreveu me preocupou. Você está pensando em se matar ou está em perigo agora? Ligue para o CVV no 188, de graça e a qualquer hora, ou 192 se for urgente. Se puder, chame alguém de confiança para ficar com você agora.", { call: [["Ligar para o CVV, 188", "188"], ["Ligar para o SAMU, 192", "192"]] });
     if (/\b(dor no peito|falta de ar|desmai|convuls|avc|sangrando muito|nao consigo respirar|infarto|rosto torto|tomou veneno)/.test(t)) return say("care", "Isso pode ser urgente", "Não espere e não pense no dinheiro agora. Ligue 192 ou vá à emergência mais próxima. O atendimento pelo SUS é gratuito.", { call: [["Ligar para o SAMU, 192", "192"]] });
@@ -152,7 +156,7 @@ export function rub(BASE: any[]) {
     const x0 = thing(t), lone = ms.length === 1 && ms[0].v >= 500 && !(x0 && new RegExp("\\b\\d+\\s+" + x0.word.split(" ")[0].slice(0, 4)).test(t)), price = (ms.find((x) => x.sure) || (only || lone ? ms[0] : undefined))?.v;
     if (/^(oi|ola|opa|e ai|bom dia|boa tarde|boa noite|eai|hey|oii+)\b.{0,12}$/.test(t)) return say("chat", `Oi, ${app.name}!`, `Eu sou a R.U.B. ${A.level === "ask" ? "Me conte seu saldo e eu começo a ajudar." : `${A.title}. Me diga o que está pensando em comprar.`}`, { chips: ["Posso pedir um lanche?", "Resumo do mês"] });
     if (/^(obrigad[oa]?|valeu|vlw|brigad|show|perfeito|blz|beleza|ok|certo|entendi|legal)\b.{0,20}$/.test(t)) return say("chat", "Por nada!", "Estou aqui quando precisar decidir uma compra.");
-    if (/\b(quem e voce|quem e vc|o que voce faz|o que vc faz|seu nome|como funciona|me ajuda|ajuda$|voce e (uma )?ia)\b/.test(t)) return say("chat", "Eu sou a R.U.B", "Leio o saldo, os gastos e os extratos do app e digo se uma compra cabe, se é melhor esperar ou onde compensar. Também procuro remédios na lista da Anvisa e explico dinheiro sem complicar. Posso errar: sobre saúde, vale o médico ou o farmacêutico.", { chips: ["Vou comer uma empada", "Onde gasto mais?", "Como sair das dívidas?"] });
+    if (/\b(quem e voce|quem e vc|o que voce faz|o que vc faz|seu nome|como funciona|me ajuda|ajuda$|voce e (uma )?ia)\b/.test(t)) return say("chat", "Eu sou a R.U.B", "Leio o saldo, os gastos e os extratos do app e digo se uma compra cabe, se é melhor esperar ou onde compensar. Também procuro remédios na lista da Anvisa e explico dinheiro sem complicar. Posso errar: sobre saúde, vale o médico ou o farmacêutico.", { chips: ["Ver comandos", "Vou comer uma empada", "Onde gasto mais?"] });
     // ── Ensinar e lembrar ──
     const today = app.today, mems: any[] = app.mems || [], h0 = last?.hold, open = h0 && !h0.teach && !h0.ask && h0.cat && last.level !== "go" ? h0 : h0?.then || null, q0 = /\?/.test(text) || ASKS.test(t);
     if (/^(o que (voce|vc) (sabe|lembra|aprendeu|guardou)|o que eu (te )?(ensinei|contei)|suas? (memorias?|anotacoes)|mostra(r)? (o que aprendeu|suas anotacoes))/.test(t)) return mems.length ? say("chat", "O que eu aprendi com você", "Toque na lixeira para eu esquecer.", { mems: true }) : say("chat", "Ainda não me ensinaram nada", "Conte, por exemplo, “recebo 2000 todo dia 5” ou “pago 900 de aluguel dia 10”. Eu guardo e uso nas contas.");
@@ -166,6 +170,7 @@ export function rub(BASE: any[]) {
       if (h.amount && !h.date && bare) return teach(app, { ...h, date: when("dia " + bare[3], today) }, h0.then);
       if ((v && !h.amount) || (day && !h.date)) return teach(app, { ...h, amount: h.amount || v, date: h.date || day, every: h.every || MONTHLY.test(t) }, h0.then);
     }
+    const cm = CMD(text, t, app, last); if (cm) return cm;
     const tm = text.trim().match(/^(?:r\.?u\.?b\.?[, ]+)?(?:lembr[ae](?:-se)?|anot[ae]|guard[ae]|aprend[ae]|memoriz[ae]|grav[ae])\s*(?:a[ií]\s*)?(?:que|isso|:)?[\s:,]+(.{3,})$/i), qa = text.trim().match(/^quando (?:eu |algu[eé]m )?(?:te )?(?:disser|perguntar|falar|pedir)\s*[:,"“]*(.+?)["”]*\s*[,:]?\s*(?:voc[eê] |vc )?(?:responda|responde|diga|diz|fale)\s*(?:que)?\s*[:,"“]*(.+?)["”]*$/i);
     if (qa) return { ...say("chat", "", ""), save: [{ kind: "resposta", ask: qa[1].trim(), text: qa[2].trim() }] };
     if (/^(te ensinar|ensinar|quero te ensinar|aprende isso)/.test(t)) { const un = h0?.unknown; return un ? { ...say("ask", "Como eu deveria responder?", `Escreva a resposta para “${app.esc(un)}” e eu guardo.`), hold: { ask: un } } : say("chat", "Pode ensinar", "Conte um fato, como “recebo 2000 todo dia 5”, ou escreva “quando eu perguntar X, responda Y”. Para eu guardar um lembrete, comece com “lembra que”."); }
@@ -208,7 +213,7 @@ export function rub(BASE: any[]) {
     // Perguntas sobre os números do app
     if (A.level !== "ask") {
       const n = A.num;
-      if (/\b(quanto (eu |a gente |nos )?(tenho|temos|tem)|meu saldo|nosso saldo|saldo)\b/.test(t) && !/gast/.test(t)) return say("info", g(`Vocês têm ${R(n.B)}`, `Você tem ${R(n.B)}`), `Tirando o que ainda falta de contas, mercado e gasolina até o dia ${Number(n.next.slice(8))}, ${n.free > 0 ? `sobram perto de ${R(Math.floor(n.free / 1000) * 1000)}` : "não sobra nada livre"}.`);
+      if (/\b(quanto (eu |a gente |nos )?(tenho|temos|tem)|meu saldo|nosso saldo|saldo|quanto (sobrou|restou|resta|ficou))\b/.test(t) && !/gast/.test(t)) return say("info", g(`Vocês têm ${R(n.B)}`, `Você tem ${R(n.B)}`), `Tirando o que ainda falta de contas, mercado e gasolina até o dia ${Number(n.next.slice(8))}, ${n.free > 0 ? `sobram perto de ${R(Math.floor(n.free / 1000) * 1000)}` : "não sobra nada livre"}.`);
       if (/\b(quanto (eu |a gente )?(posso|podemos|da pra|da para) gastar|quanto sobra|quanto ta livre|quanto esta livre|limite (de hoje|do dia|da semana))\b/.test(t)) { const w = Math.max(1, n.wait / 7); return n.free > 0 ? say("go", `Cerca de ${R(Math.floor(n.free / w / 500) * 500)} por semana`, `É o que fica livre até o dia ${Number(n.next.slice(8))}, depois de separar o essencial. Se sobrar, passa para a semana seguinte.`) : say("stop", "Por enquanto, só o essencial", `O dinheiro já está comprometido até o dia ${Number(n.next.slice(8))}.`); }
       if (/\b(onde|com que|com o que|no que)\b.*\b(gast|dinheiro)/.test(t) || /\bgasto mais\b|maior gasto|maiores gastos/.test(t)) { const l = app.top.slice(0, 3); return l.length ? say("info", `O maior gasto do mês é ${l[0].name}`, `${l.map((c: any) => `${c.name}: ${R(c.total)}`).join("; ")}. ${A.cards[0] ? `${A.cards[0].t}: ${A.cards[0].x}` : ""}`) : say("info", "Nenhum gasto neste mês ainda", "Lance os gastos ou envie um extrato, e eu mostro para onde vai."); }
       if (/\b(resumo|como (esta|ta) (o|meu|nosso) mes|como (estamos|estou)|situacao|media)\b/.test(t)) { const hi = A.refs.filter((r: any) => r.level === "high" || r.level === "top").map((r: any) => r.name.toLowerCase()); return say(A.level, A.title, `${A.text} ${hi.length ? `Acima da média: ${hi.join(", ")}.` : A.refs.length ? "Nada acima da média por enquanto." : ""}`); }
@@ -222,6 +227,10 @@ export function rub(BASE: any[]) {
     const medish = isMed(t) || (med && (!x || x.cat === "saude"));
     if (PAST.test(t) && (price || x) && !/\b(quero|vou|posso)\b/.test(t)) { const cat = med ? "saude" : x?.cat || "outros"; return say("info", "Quer que eu anote?", price ? `${R(price)} em ${app.label(cat)}.` : `Em ${app.label(cat)}. Só falta o valor.`, { launch: { cat, amount: price || 0, descr: med?.name || cut(x?.word) }, hold: x ? item(x) : null }); }
     if (!med && !/\b(comprar|remedio)\b/.test(t) && /\b(dor de|estou com dor|to com dor|febre|gripad|gripe|resfriad|enjoo|tosse|garganta)/.test(t)) return { ...say("ask", "Melhoras! Já tem algo em casa?", "Se tiver, não precisa gastar agora. Se for comprar, me diga o nome do remédio que eu vejo o preço e o genérico. Sintoma forte ou que dura mais de alguns dias pede atendimento."), hold: { cat: "saude", ess: true, total: 0, descr: "Remédio" } };
+    if (/\b(o que|oq|como)\b.*\b(faco|fazer|uso|usar|gasto)\b.*\bcom\b.*\d/.test(t)) return base(topic("dinheiro extra"), "info");
+    if (/\bquanto\b.*\b(guardar|poupar|economizar|juntar)\b/.test(t)) { const v = A.num?.M ? Math.floor((A.num.M * 0.1) / 1000) * 1000 : 0; return say("info", v ? `Comece com uns ${R(v)} por mês` : "Comece com 10% do que entra", `${v ? "É 10% da renda do mês. " : ""}Separe no dia em que o dinheiro entrar e aumente aos poucos, até chegar a 20%. Com dívida cara, pague a dívida primeiro.`, { chips: ["Como montar a reserva?"] }); }
+    if (/\b(cancelar|cancela|cancelo)\b/.test(t) && x?.cat !== "saude") return base(topic("assinatura"), "info");
+    if (/\b(dividir|divide|divisao|rachar)\b.*\b(contas?|despesas?|gastos|casa)\b/.test(t)) return base(topic("dividir as contas"), "info");
     if (bet && !ask) return base(topic("aposta"), "slow");
     if (medish && !(ask && k && !med) && (med || ACT.test(t) || x?.cat === "saude")) { if (A.level === "ask") return need(); if (!med && x && x.word !== "remedio" && /consulta|dentista|exame|terapia|psicologo|medico|oculos|plano|fisio/.test(x.word) && !/receit/.test(t)) return buy(x); return medicine(app, { cat: "saude", ess: true, total: price && !/mg/.test(text.slice(-4)) ? price : 0, parts, descr: "Remédio", doctor: /\b(receitou|receitad|medico (passou|pediu|mandou)|com receita)\b/.test(t) }, med); }
     if (k && (ask || !x || !ACT.test(t)) && !(x && price)) return base(k, "info");
@@ -229,7 +238,7 @@ export function rub(BASE: any[]) {
     if (price && ACT.test(t)) return buy({ cat: "outros", price: 0, ess: false, word: text.replace(/.*\b(comprar|pagar|gastar|assinar)\b\s*/i, "").replace(/\b(de|por)?\s*r?\$?\s*[\d.,]+.*$/i, "").trim().slice(0, 30) || "Compra" });
     if (k) return base(k, "info");
     const own2 = learned(app, t, 0.6); if (own2) return say("chat", "", app.esc(own2.text), { mine: true });
-    return { ...say("chat", "Essa eu ainda não aprendi", "Você pode me ensinar: toque abaixo e escreva a resposta. Ou me diga o que quer comprar, quanto vai receber ou que conta vai vencer.", { chips: ["Te ensinar", "Ainda vou receber", "Quanto posso gastar?"], unknown: true }), hold: { ...(open || {}), unknown: text.trim() } };
+    return { ...say("chat", "Essa eu ainda não aprendi", "Você pode me ensinar: toque abaixo e escreva a resposta. Ou me diga o que quer comprar, quanto vai receber ou que conta vai vencer.", { chips: ["Te ensinar", "Ver comandos", "Quanto posso gastar?"], unknown: true }), hold: { ...(open || {}), unknown: text.trim() } };
 
     function cut(w?: string) { const s = (w || "").replace(/^(pedir|comprar) (um |uma )?/, ""); const at = plain(text).indexOf(s), o = at >= 0 && plain(text).length === text.length ? text.slice(at, at + s.length) : s; return o ? o[0].toUpperCase() + o.slice(1) : ""; }
     function item(i: any) {

@@ -3,6 +3,7 @@ import { client } from "./client";
 import { agente } from "./agente";
 import { rub } from "./rub";
 import { BASE } from "./rub-base";
+import { comandos } from "./rub-comandos";
 import { findMed } from "./remedios";
 import { extrato } from "./extrato";
 
@@ -365,7 +366,7 @@ const THEME = `window.setTheme = (v) => {
 }; setTheme();`;
 const HTML = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Rubrum Finance</title><meta name="description" content="Os gastos de vocês, no mesmo lugar e na hora."><meta name="robots" content="noindex"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Rubrum Finance"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="${CDN}@phosphor-icons/web@2.1.1/src/duotone/style.css"><link rel="stylesheet" href="${CDN}@fontsource-variable/red-hat-display@6.0.1/index.css"><link rel="stylesheet" href="${CDN}@fontsource-variable/red-hat-text@6.0.1/index.css"><link rel="stylesheet" href="/app.css"><script src="/tema.js"></script></head><body><div id="app"></div><dialog id="menu" aria-label="Menu"></dialog><dialog id="sheet" aria-label="Lançamento"></dialog><div id="toast" role="status"></div><script src="/app.js"></script></body></html>`;
-const JS = `(${client})(${JSON.stringify(CATS)},${agente},(${rub})(${JSON.stringify(BASE)}))`;
+const JS = `(${client})(${JSON.stringify(CATS)},${agente},(${rub})(${JSON.stringify(BASE)},${comandos}))`;
 const MANIFEST = JSON.stringify({ name: "Rubrum Finance", short_name: "Rubrum Finance", lang: "pt-BR", start_url: "/", display: "standalone", background_color: "#050505", theme_color: "#050505", icons: [["/icon-192.png", "192x192", "any"], ["/icon-512.png?v=2", "512x512", "any"], ["/icon-maskable.png", "512x512", "maskable"]].map(([src, sizes, purpose]) => ({ src, sizes, type: "image/png", purpose })) });
 // Liga o site ao app Android (br.rubrum.finance): com isso ele abre sem barra de endereço
 const LINKS = JSON.stringify([{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "br.rubrum.finance", sha256_cert_fingerprints: ["B8:41:05:C8:9A:63:33:3E:B9:69:56:BB:82:67:E4:8A:D9:FD:AE:F3:1A:6B:A2:E0:B1:7A:2D:FB:73:EC:25:A6"] } }]);
