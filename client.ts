@@ -186,7 +186,7 @@ export function client(CATS: any, agente: any, RUB: any) {
   function think() {
     const has = (p: any) => S.tx.some((t: any) => t.user === p.id && t.kind === "in"), group = others().length > 0 && S.people.every((p: any) => sees(p) && has(p)) && me().shares, ids = group ? S.people.map((p: any) => p.id) : [S.me], mine = (t: any) => ids.includes(t.user);
     const hist: any = {};
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 12 && Object.keys(hist).length < 3; i++) { // os 3 meses mais novos com dados, no último ano
       const k = shift(today(), -i).slice(0, 7), out: any = {}; let got = 0;
       for (const id of ids) {
         // O mesmo mês pode estar no app e no extrato: vale o maior, para não contar duas vezes
@@ -571,14 +571,21 @@ export function client(CATS: any, agente: any, RUB: any) {
   const yearOf = (s: string) => [s.slice(0, 4) + "-01-01", s.slice(0, 4) + "-12-31"];
   const pRange = (s: string) => (pper === "semana" ? week(s) : pper === "mes" ? month(s) : yearOf(s));
   const pMove = (s: string, n: number) => (pper === "semana" ? plus(s, 7 * n) : shift(s, pper === "mes" ? n : 12 * n));
-  const fileNote = `<label class="btn pri wide up">${ico("file-arrow-up")}<span>Enviar extrato</span><input type="file" id="pf" multiple accept=".pdf,.ofx,.csv,.txt,application/pdf,text/csv,application/x-ofx"></label>`;
+  const fileNote = `<label class="btn pri wide up">${ico("file-arrow-up")}<span>Enviar extratos</span><input type="file" id="pf" multiple accept=".pdf,.ofx,.csv,.txt,application/pdf,text/csv,application/x-ofx"></label>`;
 
+  // Último ano: mostra de quais meses já há lançamentos meus e quais faltam
+  function yearCard() {
+    const mine = new Set(P.entries.filter((e: any) => e.user === S.me).map((e: any) => e.date.slice(0, 7))), ms = Array.from({ length: 12 }, (_, i) => shift(today(), i - 12)), miss = ms.filter((m) => !mine.has(m.slice(0, 7))), nm = (m: string) => fmt(m, { month: "short" }).replace(".", "").slice(0, 3);
+    return `<section style="display:grid;gap:12px"><h2>Seu último ano</h2><p class="mut">${miss.length ? `De ${mName(ms[0])} a ${mName(ms[11])}. ${miss.length === 12 ? "Envie um arquivo com o ano todo ou vários de uma vez." : miss.length === 1 ? `Falta ${mName(miss[0])}.` : `Faltam ${miss.length} meses.`}` : "Os 12 meses têm lançamentos."}</p>
+      <ul class="yr">${ms.map((m) => { const on = mine.has(m.slice(0, 7)); return `<li class="${on ? "on" : ""}" aria-label="${mName(m)}: ${on ? "enviado" : "falta"}">${ico(on ? "check-circle" : "circle-dashed")}<b>${nm(m)}</b><span>${m.slice(2, 4)}</span></li>`; }).join("")}</ul>${miss.length ? `<p class="sm mut">Se o seu banco só libera 3 meses por vez, baixe um período de cada vez e selecione todos os arquivos juntos. O que se repetir entra uma vez só.</p>` : ""}</section>`;
+  }
   function extratoPage() {
     if (!P) return `<p class="empty">Carregando…</p>`;
     if (RV) return reviewPage();
     const up = `<section style="display:grid;gap:12px">${fileNote}<p class="err" id="pe" role="alert">${esc(busy)}</p></section>`;
-    if (!P.entries.length) return `<section style="display:grid;gap:10px"><h2>Veja para onde foi o dinheiro</h2><p class="mut">Envie o extrato da conta ou a fatura do cartão. O app reconhece as empresas, separa por tipo e mostra onde dá para economizar.</p></section>${up}<section><h2 style="margin-bottom:6px">Como pegar o extrato</h2><p class="mut">No app do banco, abra o extrato ou a fatura, toque em exportar ou compartilhar e salve em <b>PDF, OFX ou CSV</b>. OFX e CSV são os mais precisos.</p></section><section class="note">${ico("lock-simple")}<div><p class="sm mut">O arquivo é lido no seu aparelho e não é enviado. Só os lançamentos que você confirmar ficam salvos, e eles não mudam o seu saldo.</p></div></section>`;
-    return pastReport() + `<section class="b0"><h2>Extratos enviados</h2>${up}${P.files.map((f: any) => `<div class="row">${ico("file-text")}<div><b>${esc(f.name)}</b><span class="sm mut">${f.n} lançamentos, ${shortYear(f.a)} a ${shortYear(f.z)}</span></div><button class="ib" data-past="drop" data-id="${f.id}" aria-label="Apagar ${esc(f.name)}">${ico("trash")}</button></div>`).join("")}</section>`;
+    if (!P.entries.length) return `<section style="display:grid;gap:10px"><h2>Veja para onde foi o dinheiro</h2><p class="mut">Envie o extrato da conta ou a fatura do cartão. O app reconhece as empresas, separa por tipo e mostra onde dá para economizar.</p></section>${up}${yearCard()}<section><h2 style="margin-bottom:6px">Como pegar o extrato</h2><p class="mut">No app do banco, abra o extrato ou a fatura, toque em exportar ou compartilhar e salve em <b>PDF, OFX ou CSV</b>. OFX e CSV são os mais precisos.</p></section><section class="note">${ico("lock-simple")}<div><p class="sm mut">O arquivo é lido no seu aparelho e não é enviado. Só os lançamentos que você confirmar ficam salvos, e eles não mudam o seu saldo.</p></div></section>`;
+    const todo = yearCard().includes("circle-dashed"); // faltam meses: o envio fica no topo
+    return (todo ? yearCard() + up : "") + pastReport() + (todo ? "" : yearCard()) + `<section class="b0"><h2>Extratos enviados</h2>${todo ? "" : up}${P.files.map((f: any) => `<div class="row">${ico("file-text")}<div><b>${esc(f.name)}</b><span class="sm mut">${f.n} lançamentos, ${shortYear(f.a)} a ${shortYear(f.z)}</span></div><button class="ib" data-past="drop" data-id="${f.id}" aria-label="Apagar ${esc(f.name)}">${ico("trash")}</button></div>`).join("")}</section>`;
   }
   const shortYear = (s: string) => fmt(s, { day: "2-digit", month: "2-digit", year: "2-digit" });
 
@@ -669,7 +676,9 @@ export function client(CATS: any, agente: any, RUB: any) {
       const rows = RV.rows.filter((r: any) => !RV.off[r.kind + "|" + r.name]).map(({ date, name, cat, kind, amount, key }: any) => ({ date, name, cat, kind, amount, key }));
       if (!rows.length) return toast("Marque pelo menos um lançamento", "warning-circle");
       b.disabled = true;
-      try { const r = await call("/past/add", { name: RV.name, rows, rules: RV.rules }); RV = null; pref = ""; pper = "mes"; P = await call("/past"); render(); scrollTo(0, 0); toast(r.added ? `${r.added} lançamentos salvos${r.repeated ? `. ${r.repeated} já estavam no histórico` : ""}` : "Esse extrato já estava no histórico"); }
+      try { const r = await call("/past/add", { name: RV.name, rows, rules: RV.rules }); const ds = rows.map((r: any) => r.date).sort(), yrs: any = {}; for (const x of ds) yrs[x.slice(0, 4)] = (yrs[x.slice(0, 4)] || 0) + 1;
+        // Mais de dois meses de uma vez: abre direto no ano com mais lançamentos
+        const long = ds[ds.length - 1] > plus(ds[0], 62), y = Object.keys(yrs).sort((a, c) => yrs[c] - yrs[a])[0]; RV = null; pref = long ? ds.filter((x: string) => x.startsWith(y)).pop() : ""; pper = long ? "ano" : "mes"; P = await call("/past"); render(); scrollTo(0, 0); toast(r.added ? `${r.added} lançamentos salvos${r.repeated ? `. ${r.repeated} já estavam no histórico` : ""}` : "Esse extrato já estava no histórico"); }
       catch (x: any) { toast(x.message, "warning-circle"); b.disabled = false; }
     }
   }
@@ -679,14 +688,17 @@ export function client(CATS: any, agente: any, RUB: any) {
     $("[data-x]", d).onclick = () => d.close(); $("form", d).onsubmit = (e: any) => { e.preventDefault(); v = $("#pw", d).value; d.close(); };
     d.addEventListener("close", () => ok(v), { once: true }); d.showModal();
   });
-  async function readFiles(files: File[]) {
+  async function readFiles(files: File[], step: (x: string) => void) {
     const w: any = window; if (!w.Extrato) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/extrato.js"; s.onload = ok; s.onerror = () => no(new Error("Sem conexão. Confira a internet e tente de novo.")); document.head.append(s); });
-    const rows: any[] = [];
+    let rows: any[] = [], i = 0;
     for (const f of files) {
-      if (f.size > 25e6) throw new Error(`${f.name} é grande demais. Envie períodos menores.`);
+      const at = files.length > 1 ? `arquivo ${++i} de ${files.length}` : ""; step(at);
+      if (f.size > 80e6) throw new Error(`${f.name} é grande demais. Envie períodos menores.`);
       const data = await f.arrayBuffer(); let pass: string | undefined;
-      for (;;) try { rows.push(...(await w.Extrato.read(data, f.name, pass))); break; } catch (x: any) { if (!x.locked) throw new Error(files.length > 1 ? `${f.name}: ${x.message}` : x.message); const p = await askPass(f.name, x.message); if (p === null) throw new Error("O PDF continua fechado. Envie de novo quando tiver a senha."); pass = p; }
+      for (;;) try { rows.push(...(await w.Extrato.read(data, f.name, pass, (x: string) => step([at, x].filter(Boolean).join(", "))))); break; } catch (x: any) { if (!x.locked) throw new Error(files.length > 1 ? `${f.name}: ${x.message}` : x.message); const p = await askPass(f.name, x.message); if (p === null) throw new Error("O PDF continua fechado. Envie de novo quando tiver a senha."); pass = p; }
     }
+    // Períodos que se cruzam trazem o mesmo lançamento em dois arquivos
+    const keys = new Set(); rows = rows.filter((r) => !keys.has(r.key) && keys.add(r.key));
     for (const r of rows) if (r.kind === "out" && P.rules[r.name]) { r.cat = P.rules[r.name]; r.known = true; }
     return rows;
   }
@@ -695,8 +707,8 @@ export function client(CATS: any, agente: any, RUB: any) {
     const f = $("#pf"); if (!f) return;
     f.onchange = async () => {
       const files = [...f.files] as File[]; if (!files.length) return; const t = $(".up span"), e = $("#pe"); e.textContent = ""; t.textContent = "Lendo…"; f.disabled = true;
-      try { const rows = await readFiles(files); RV = { rows, name: files.map((x) => x.name).join(", ").slice(0, 80), off: {}, rules: {} }; render(); scrollTo(0, 0); }
-      catch (x: any) { e.textContent = x.message; t.textContent = "Enviar extrato"; f.disabled = false; f.value = ""; }
+      try { const rows = await readFiles(files, (x) => { t.textContent = x ? `Lendo ${x}…` : "Lendo…"; }); RV = { rows, name: files.map((x) => x.name).join(", ").slice(0, 80), off: {}, rules: {} }; render(); scrollTo(0, 0); }
+      catch (x: any) { e.textContent = x.message; t.textContent = "Enviar extratos"; f.disabled = false; f.value = ""; }
     };
   }
 

@@ -112,9 +112,12 @@ export function extrato() {
   function pdfLines(lines: string[]): Row[] {
     const text = plain(lines.join("\n")), now = todayIso(), full = [...text.matchAll(/\b(\d{2})\/(\d{2})\/(20\d{2})\b/g)].map((m) => mk(+m[3], +m[2], +m[1])).filter((d) => d && d <= mk(+now.slice(0, 4) + 1, 12, 31)).sort();
     const years = [...text.matchAll(/\b(20[1-4]\d)\b/g)].map((m) => m[1]).sort(), bill = /fatura/.test(text) && /vencimento/.test(text) && !/saldo (do dia|anterior|inicial|em conta)/.test(text);
+    // "Período: 01/01/2026 a 31/12/2026" diz o ano das linhas que vêm só com dia e mês
+    const D = "(\\d{1,2})(?:\\/| de | )(\\d{2}|[a-z]{3,9})\\.?(?:\\/| de | )(20\\d{2})", dt = (d: string, m: string, y: string) => mk(+y, MON[m.slice(0, 3)] || +m, +d);
+    const ends = bill ? [] : [...text.matchAll(new RegExp(`${D}\\s*(?:a|ate|e|-|–)\\s*(?:o dia )?${D}`, "g"))].map((m) => [dt(m[1], m[2], m[3]), dt(m[4], m[5], m[6])]).filter(([a, z]) => a && z && a <= z).map((x) => x[1]).sort(), per = ends[ends.length - 1];
     // Sem ano na linha: usa o mais recente que não passe do fim do documento
-    const end = full.length ? full[Math.floor((full.length - 1) * 0.9)] : years.length ? mk(+years[years.length - 1], 12, 31) : now, anchor = end > now ? now : end;
-    const fill = (m: number, d: number) => { const y = +anchor.slice(0, 4), a = mk(y, m, d); if (!a) return mk(y - 1, m, d); return +new Date(a) - +new Date(anchor) > 12 * 864e5 ? mk(y - 1, m, d) : a; };
+    const end = per || (full.length ? full[Math.floor((full.length - 1) * 0.9)] : years.length ? mk(+years[years.length - 1], 12, 31) : now), anchor = end > now ? now : end;
+    const fill = (m: number, d: number) => { const y = +anchor.slice(0, 4), a = mk(y, m, d); if (!a) return mk(y - 1, m, d); return +new Date(a) - +new Date(anchor) > (per && per <= now ? 0 : 12) * 864e5 ? mk(y - 1, m, d) : a; };
     const out: Row[] = []; let cur = "", sect = "", more = 0;
     for (let line of lines) {
       line = line.replace(/\s+/g, " ").trim(); if (!line) continue;
@@ -140,13 +143,15 @@ export function extrato() {
     }
     return out;
   }
-  async function pdf(data: ArrayBuffer, password?: string): Promise<Row[]> {
+  async function pdf(data: ArrayBuffer, password?: string, step?: (x: string) => void): Promise<Row[]> {
     const lib: any = await import("/pdf/pdf.min.mjs" as any); lib.GlobalWorkerOptions.workerSrc = "/pdf/pdf.worker.min.mjs";
     let doc: any;
     try { doc = await lib.getDocument({ data: data.slice(0), password, isEvalSupported: false }).promise; }
     catch (e: any) { if (e?.name === "PasswordException") throw Object.assign(new Error(password ? "Essa senha não abriu o PDF. Confira e tente de novo." : "Esse PDF tem senha."), { locked: true }); throw new Error("Não consegui abrir esse PDF. Baixe de novo no app do banco ou use o arquivo OFX."); }
     const lines: string[] = []; let chars = 0;
-    for (let n = 1; n <= Math.min(doc.numPages, 150); n++) {
+    if (doc.numPages > 1000) throw new Error("Esse PDF tem páginas demais. Envie em partes menores.");
+    for (let n = 1; n <= doc.numPages; n++) {
+      if (n % 10 === 0) step?.(`página ${n} de ${doc.numPages}`);
       const items = (await (await doc.getPage(n)).getTextContent()).items.filter((i: any) => i.str?.trim()).map((i: any) => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || 8 }));
       items.sort((a: any, b: any) => b.y - a.y || a.x - b.x); let row: any[] = [];
       const flush = () => { if (!row.length) return; row.sort((a, b) => a.x - b.x); let t = "", e = 0; for (const i of row) { t += (t && i.x - e > i.h * 0.18 ? " " : "") + i.s; e = i.x + i.w; } lines.push(t); chars += t.length; row = []; };
@@ -157,9 +162,9 @@ export function extrato() {
   }
 
   const decode = (b: ArrayBuffer) => { try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { return new TextDecoder("windows-1252").decode(b); } };
-  async function read(data: ArrayBuffer, name: string, password?: string) {
+  async function read(data: ArrayBuffer, name: string, password?: string, step?: (x: string) => void) {
     const head = new TextDecoder("latin1").decode(data.slice(0, 1024)); let rows: Row[];
-    if (head.includes("%PDF-")) rows = await pdf(data, password);
+    if (head.includes("%PDF-")) rows = await pdf(data, password, step);
     else if (/^PK|^\xD0\xCF/.test(head) || /\.xlsx?$/i.test(name)) throw new Error("Planilha do Excel ainda não. Baixe o extrato em PDF, OFX ou CSV.");
     else { const t = decode(data); rows = /<OFX>|<STMTTRN>/i.test(t) ? ofx(t) : csv(t); }
     const now = todayIso();

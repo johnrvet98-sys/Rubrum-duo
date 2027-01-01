@@ -13,6 +13,9 @@ ok("agente: muito lanche", app(3000, [..."1234567"].map((d) => o("delivery", 62,
 for (const b of BASE) ok("base com fonte: " + b[0].slice(0, 20), b[1].length > 40 && b[1].length < 700 && /^https:\/\//.test(b[2][1]));
 ok("remédio: genérico", findMed("tylenol 500mg 20 comprimidos", false)?.cheap?.price > 0); ok("remédio: Farmácia Popular", findMed("losartana 50mg", false)?.free); ok("remédio: palavra comum", !findMed("vou comer uma pizza", false));
 ok("extrato: iFood", X.recognise("PIX QRS IFOOD COM A05/12", "out").name === "iFood"); ok("extrato: CSV", X.csv("date,title,amount\n2026-11-05,Ifood *Burger,64.90\n2026-11-06,Petz,120\n").length === 2);
+const yr = (head: string, l: string[]) => X.pdfLines([head, ...l]).map((r: any) => r.date).join();
+ok("extrato de um ano: PDF sem ano nas linhas", yr("Extrato Período: 01/01/2026 a 31/12/2026", ["05/01 PIX QRS IFOOD -45,00", "10/06 PETZ -80,00", "20/12 PADARIA -12,00"]) === "2026-01-05,2026-06-10,2026-12-20", yr("Extrato Período: 01/01/2026 a 31/12/2026", ["05/01 PIX QRS IFOOD -45,00", "10/06 PETZ -80,00", "20/12 PADARIA -12,00"]));
+ok("extrato de um ano: vira o ano", yr("Período de 1 de julho de 2025 a 30 de junho de 2026", ["05/07 PETZ -45,00", "20/12 PADARIA -12,00", "10/06 PETZ -80,00"]) === "2025-07-05,2025-12-20,2026-06-10");
 const P = 3999, srv = Bun.spawn(["bun", "index.tsx"], { env: { ...process.env, ANTHROPIC_API_KEY: "", DATA_DIR: mkdtempSync(join(tmpdir(), "rub")), RAILWAY_VOLUME_MOUNT_PATH: "", PORT: String(P) }, stdout: "ignore", stderr: "inherit" }), U = `http://localhost:${P}`;
 try {
   for (let i = 0; i < 40; i++) { try { await fetch(U); break; } catch { await Bun.sleep(250); } }

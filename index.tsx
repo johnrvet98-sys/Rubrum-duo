@@ -109,7 +109,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
   const big = path.startsWith("/receipt/");
   let b: any = {};
   if (post && !big) {
-    if (Number(req.headers.get("content-length") || 1e9) > (path === "/past/add" ? 3e6 : 20000)) throw new Fail("Pedido grande demais.", 413);
+    if (Number(req.headers.get("content-length") || 1e9) > (path === "/past/add" ? 7.5e6 : 20000)) throw new Fail("Pedido grande demais.", 413);
     if (!req.headers.get("content-type")?.startsWith("application/json")) throw new Fail("Pedido inválido.", 415);
     b = await req.json().catch(() => null);
     if (!b || typeof b !== "object") throw new Fail("Pedido inválido.");
@@ -153,7 +153,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     tx.sort((a, c) => (a.date < c.date ? 1 : a.date > c.date ? -1 : c.created - a.created));
     return json({
       // Meses anteriores vindos dos extratos, somados por tipo: é daí que o agente tira o costume de cada um
-      hist: ms.flatMap((m) => all("SELECT user, substr(date,1,7) AS m, cat, kind, sum(amount) AS total, sum(CASE WHEN name='Salário' THEN amount ELSE 0 END) AS sal FROM past WHERE user=? AND date>=date('now','-5 months') AND cat NOT IN ('fatura','guardado') AND (kind='out' OR ?) GROUP BY m, cat, kind", m.id, m.id === u.id || m.show_income ? 1 : 0)),
+      hist: ms.flatMap((m) => all("SELECT user, substr(date,1,7) AS m, cat, kind, sum(amount) AS total, sum(CASE WHEN name='Salário' THEN amount ELSE 0 END) AS sal FROM past WHERE user=? AND date>=date('now','start of month','-12 months') AND cat NOT IN ('fatura','guardado') AND (kind='out' OR ?) GROUP BY m, cat, kind", m.id, m.id === u.id || m.show_income ? 1 : 0)),
       ai: !!AI, me: u.id, email: u.email, people: ms.map((m) => ({ id: m.id, name: m.name, shares: !!m.show_income })),
       code: ms.length < MAX_PEOPLE ? one("SELECT code FROM houses WHERE id=?", u.house).code : null,
       budgets: Object.fromEntries(all("SELECT cat, amount FROM budgets WHERE user=?", u.id).map((x) => [x.cat, x.amount])), tx,
@@ -258,7 +258,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     const d: any = await r.json(); return json({ text: (d.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n").slice(0, 2000) });
   }
   if (path === "/past/add" && post) {
-    if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 8000) throw new Fail("Não há lançamentos para salvar.");
+    if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 25000) throw new Fail(b.rows?.length > 25000 ? "São lançamentos demais de uma vez. Envie em duas partes." : "Não há lançamentos para salvar.");
     const added = db.transaction(() => {
       const id = Number(run("INSERT INTO stmts(user,name,created) VALUES(?,?,?)", u.id, text(b.name, 80, "Arquivo sem nome."), Date.now()).lastInsertRowid); let n = 0;
       for (const r of b.rows) {
