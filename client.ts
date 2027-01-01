@@ -55,6 +55,7 @@ export function client(CATS: any, agente: any, RUB: any) {
 
   // ── Entrar e criar conta ──
   async function auth(mode?: string) {
+    LOG.length = 0;
     const code = new URLSearchParams(location.search).get("convite") || "";
     let from = ""; if (code) try { from = (await call("/invite", { code })).name || ""; } catch {}
     const up = (mode || (from ? "up" : "in")) === "up";
@@ -394,7 +395,7 @@ export function client(CATS: any, agente: any, RUB: any) {
   const listHtml = () => { const l = [...S.items].sort((a: any, b: any) => a.done - b.done || a.id - b.id); return l.length ? `<ul class="list">${l.map(itemRow).join("")}</ul>` : `<p class="empty">A lista está vazia. Escreva um produto ou toque em uma sugestão.</p>`; };
   function drawList() {
     stale = false; $("#sg").innerHTML = suggest();
-    $("#ft").innerHTML = S.items.length ? foot() : ""; $("#ft").hidden = !S.items.length;
+    $("#ft").innerHTML = S.items.length ? foot() : ""; $("#ft").hidden = !S.items.length; placeRub();
     // Sem mudança, não mexe na tela: evita perder o toque de quem está marcando
     const html = listHtml(); if (html === drawn && $("#lb").firstChild) return;
     $("#lb").innerHTML = drawn = html;
@@ -494,7 +495,7 @@ export function client(CATS: any, agente: any, RUB: any) {
   async function askRub(q: string) {
     q = q.trim().slice(0, 200); if (!q) return;
     const last = [...LOG].reverse().find((m) => m.r)?.r; LOG.push({ me: true, t: q }, { wait: true });
-    if (page !== "rub") location.hash = "rub"; else drawRub();
+    openRub(true); drawRub();
     const slot = LOG[LOG.length - 1]; let med = null, r: any;
     try { const cue = /rem[eé]dio|medicamento|farm[aá]cia|comprimido|receita|\dmg|\d mg/i.test(q) || (last?.hold?.cat === "saude" && !last.hold.med); med = (await call("/med", { q, loose: cue })).med; } catch { /* sem a lista, responde com o que sabe */ }
     const app = rubData(); r = RUB.reply(q, app, last, med);
@@ -502,7 +503,7 @@ export function client(CATS: any, agente: any, RUB: any) {
       const A = app.A, facts = [A.num ? `Saldo ${brl(A.num.B)}; livre até ${A.num.next}: ${brl(A.num.free)}; renda do mês ${brl(A.num.M)}; meta de lanches ${brl(A.num.lim)}, já gastos ${brl(A.num.oS)}` : "Saldo não informado", `Situação: ${A.title}. ${A.text}`, `Gastos do mês: ${app.top.map((c: any) => `${c.name} ${brl(c.total)}`).join(", ") || "nenhum"}`, r.level !== "chat" ? `RESPOSTA DAS CONTAS: ${r.title}. ${r.text}` : ""].join("\n");
       const x = await call("/rub", { q, facts, log: LOG.slice(0, -2).map((m) => ({ me: m.me, t: m.t || `${m.r?.title}. ${m.r?.text}` })) }); if (x.text) r = { ...r, title: r.level === "chat" ? "" : r.title, text: esc(x.text) };
     } catch { /* fica com a resposta das contas */ }
-    delete slot.wait; slot.r = r; if (page === "rub") drawRub();
+    delete slot.wait; slot.r = r; drawRub();
   }
   const bubble = (m: any, i: number) => {
     if (m.me) return `<p class="me">${esc(m.t)}</p>`; if (m.wait) return `<p class="an dots" aria-label="R.U.B está pensando"><i></i><i></i><i></i></p>`;
@@ -511,11 +512,57 @@ export function client(CATS: any, agente: any, RUB: any) {
       ${r.line && r.line.from > 0 ? `<p class="ln num">${brl(r.line.from)} ${ico("arrow-right")} <b class="${r.line.to < 0 ? "neg" : ""}">${brl(r.line.to)}</b><span class="sm mut">livre ${r.line.until}</span></p>` : ""}${r.call ? `<div class="acts">${r.call.map(([t, n]: any) => `<a class="btn pri" href="tel:${n}">${ico("phone")}${t}</a>`).join("")}</div>` : ""}${r.src ? `<a class="sm mut" href="${r.src[1]}" target="_blank" rel="noopener">Fonte: ${r.src[0]}</a>` : ""}
       ${now && (r.launch || r.fix || r.chips) ? `<div class="chs">${r.launch ? `<button data-put="${i}">${ico("plus-circle")}Lançar${r.launch.amount ? ` ${brl(r.launch.amount)}` : ""}</button>` : ""}${r.fix ? `<button data-fix>${ico("wallet")}Informar saldo</button>` : ""}${(r.chips || []).map((c: string) => `<button data-say="${esc(c)}">${c}</button>`).join("")}</div>` : ""}</article>`;
   };
-  const rubBody = () => (LOG.length ? LOG.map(bubble).join("") : `<div class="hi"><img src="/logo.webp" alt="" width="96" height="96"><h2>Oi, eu sou a R.U.B</h2><p class="mut">Me conte o que pensa em comprar. Eu olho o que ${others().length ? "vocês têm" : "você tem"} e digo se dá.</p><div class="chs">${["Vou comer uma empada hoje", "Vou comprar um remédio", "Quanto posso gastar?", "Tênis de 250 reais", "Como sair das dívidas?"].map((c) => `<button data-say="${c}">${c}</button>`).join("")}</div><p class="sm mut">A conversa não fica salva. ${S.ai ? "As perguntas abertas e o resumo do mês passam pela Claude, da Anthropic. " : ""}Posso errar: sobre saúde, fale com médico ou farmacêutico.</p></div>`);
-  const rubPage = () => `<div id="rl" aria-live="polite">${rubBody()}</div><form id="rf"><input id="rq" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Mensagem para a R.U.B" placeholder="Escreva para a R.U.B"><button class="btn pri" type="submit" aria-label="Enviar">${ico("paper-plane-right")}</button></form>`;
-  const drawRub = () => { const l = $("#rl"); if (!l) return; l.innerHTML = rubBody(); scrollTo(0, document.body.scrollHeight); };
-  const wireRub = () => { const f = $("#rf"); f.onsubmit = (e: any) => { e.preventDefault(); const q = $("#rq").value; $("#rq").value = ""; askRub(q); }; if (LOG.length) scrollTo(0, document.body.scrollHeight); };
-  const wireAsk = () => { $("#ask").onsubmit = (e: any) => { e.preventDefault(); askRub($("#aq").value); }; };
+  const rubBody = () => (LOG.length ? LOG.map(bubble).join("") : `<div class="hi"><h2>Oi, eu sou a R.U.B</h2><p class="mut">Me conte o que pensa em comprar. Eu olho o que ${others().length ? "vocês têm" : "você tem"} e digo se dá.</p><div class="chs">${["Vou comer uma empada hoje", "Vou comprar um remédio", "Quanto posso gastar?", "Tênis de 250 reais", "Como sair das dívidas?"].map((c) => `<button data-say="${c}">${c}</button>`).join("")}</div><p class="sm mut">A conversa não fica salva. ${S.ai ? "As perguntas abertas e o resumo do mês passam pela Claude, da Anthropic. " : ""}Posso errar: sobre saúde, fale com médico ou farmacêutico.</p></div>`);
+  // Bolinha: arrasta para os cantos, toca para abrir. O canto fica guardado neste aparelho.
+  const BALL = 60, GAP = 16; let corner = "br", rubOn = false, rec: any = null;
+  try { const c = localStorage.getItem("rub-canto") || ""; if (/^[tb][lr]$/.test(c)) corner = c; } catch { /* modo privado */ }
+  const Voice = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  const rubShell = () => `<section id="rp" role="dialog" aria-label="R.U.B" hidden><div class="rh"><img src="/logo.webp" alt="" width="38" height="38"><div><b>R.U.B</b><span>Sua auxiliar de finanças</span></div><button class="ib" id="rc" aria-label="Limpar conversa" hidden>${ico("trash")}</button><button class="ib" id="rx" aria-label="Fechar">${ico("x")}</button></div>
+    <div id="rl" aria-live="polite"></div><form id="rf">${Voice ? `<button class="ib" type="button" id="rm" aria-label="Falar">${ico("microphone")}</button>` : ""}<input id="rq" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Mensagem para a R.U.B" placeholder="Peça algo à R.U.B"><button class="btn pri" type="submit" aria-label="Enviar">${ico("paper-plane-right")}</button></form></section>
+    <button id="rb" aria-label="Abrir a R.U.B, sua auxiliar de finanças" aria-expanded="false"><span class="pg"></span><span class="fc"><img src="/logo.webp" alt="" width="60" height="60" draggable="false"><b>R.U.B</b></span><span class="cl">${ico("x")}</span></button>`;
+  function placeRub() {
+    const b = $("#rb"), p = $("#rp"); if (!b) return;
+    // Sobe acima da barra de baixo (lista de compras, conferência do extrato)
+    const ft = $("#ft"), foot = ft && !ft.hidden ? ft.offsetHeight : 0, W = document.documentElement.clientWidth, H = innerHeight, top = corner[0] === "t", y = top ? 84 : H - BALL - GAP - 6 - foot;
+    b.style.left = (corner[1] === "l" ? GAP : W - BALL - GAP) + "px"; b.style.top = y + "px";
+    const vv = window.visualViewport, kb = vv ? H - vv.height - vv.offsetTop : 0, typing = kb > 120; // teclado do celular aberto
+    b.classList.toggle("off", rubOn && typing);
+    p.style.cssText = typing ? `top:${vv!.offsetTop + 8}px;bottom:auto;height:${vv!.height - 16}px` : top ? `top:${y + BALL + 10}px;bottom:auto;height:${Math.min(620, H - y - BALL - 26)}px` : `bottom:${H - y + 10}px;top:auto;height:${Math.min(620, y - 26)}px`;
+    p.classList.toggle("lf", corner[1] === "l");
+  }
+  function openRub(on: boolean) {
+    const b = $("#rb"); if (!b) return; if (on !== rubOn && !on) hush();
+    rubOn = on; $("#rp").hidden = !on; b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); b.setAttribute("aria-label", on ? "Fechar a R.U.B" : "Abrir a R.U.B, sua auxiliar de finanças"); placeRub(); if (on) drawRub();
+  }
+  const hush = () => { const r = rec; rec = null; if (r) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch { /* já parado */ } } $("#rm")?.classList.remove("on"); };
+  function listenRub() {
+    if (rec) { rec.stop(); return; }
+    const r = new Voice(), q = $("#rq"), m = $("#rm"); r.lang = "pt-BR"; r.interimResults = true; rec = r; m.classList.add("on"); q.placeholder = "Ouvindo…";
+    const end = () => { rec = null; m.classList.remove("on"); q.placeholder = "Peça algo à R.U.B"; };
+    r.onresult = (e: any) => { let t = ""; for (const x of e.results) t += x[0].transcript; q.value = t.slice(0, 200); };
+    r.onend = () => { end(); const t = q.value; if (t.trim()) { q.value = ""; askRub(t); } };
+    r.onerror = (e: any) => { const c = e.error; end(); r.onend = null; if (c !== "aborted" && c !== "no-speech") toast(c === "not-allowed" || c === "service-not-allowed" ? "O microfone está bloqueado. Libere nas permissões do navegador ou use o do teclado" : "Não consegui ouvir. Use o microfone do teclado", "microphone-slash"); };
+    try { r.start(); } catch { end(); }
+  }
+  function wireRub() {
+    rubOn = false; const b = $("#rb"), f = $("#rf"); let s: any = null, last = -9999;
+    const lim = (v: number, m: number) => Math.min(Math.max(4, v), m - BALL - 4);
+    b.onpointerdown = (e: any) => { b.setPointerCapture(e.pointerId); s = { x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop, go: false }; };
+    b.onpointermove = (e: any) => { if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; if (!s.go && Math.hypot(dx, dy) < 7) return; if (!s.go && rubOn) openRub(false); s.go = true; b.classList.add("mv"); b.style.left = lim(s.l + dx, document.documentElement.clientWidth) + "px"; b.style.top = lim(s.t + dy, innerHeight) + "px"; };
+    b.onpointerup = b.onpointercancel = (e: any) => {
+      const t = s; s = null; last = e.timeStamp; b.classList.remove("mv"); if (!t) return;
+      if (!t.go) { if (e.type === "pointerup") openRub(!rubOn); return; }
+      corner = (b.offsetTop + BALL / 2 < innerHeight / 2 ? "t" : "b") + (b.offsetLeft + BALL / 2 < document.documentElement.clientWidth / 2 ? "l" : "r"); placeRub(); try { localStorage.setItem("rub-canto", corner); } catch { /* modo privado */ }
+    };
+    // Teclado e leitor de tela mandam só o clique, sem o toque
+    b.onclick = (e: any) => { if (e.detail === 0 && e.timeStamp - last > 500) openRub(!rubOn); };
+    $("#rx").onclick = () => { openRub(false); b.focus(); }; $("#rc").onclick = () => { LOG.length = 0; drawRub(); }; if (Voice) $("#rm").onclick = listenRub;
+    $("#rp").onkeydown = (e: any) => { if (e.key === "Escape") { openRub(false); b.focus(); } };
+    f.onsubmit = (e: any) => { e.preventDefault(); const q = $("#rq").value; hush(); $("#rq").value = ""; askRub(q); }; placeRub();
+  }
+  addEventListener("resize", () => placeRub()); window.visualViewport?.addEventListener("resize", () => placeRub()); window.visualViewport?.addEventListener("scroll", () => { if (rubOn) placeRub(); });
+  const drawRub = () => { const l = $("#rl"); if (!l) return; l.innerHTML = rubBody(); l.scrollTop = LOG.length ? l.scrollHeight : 0; $("#rc").hidden = !LOG.length; };
+  const wireAsk = () => { $("#ask").onsubmit = (e: any) => { e.preventDefault(); const q = $("#aq").value; $("#aq").value = ""; $("#aq").blur(); askRub(q); }; };
 
   // ── Extrato passado ──
   let P: any = null, RV: any = null, pper = "mes", pref = "", pwho = 0, more = false, busy = "";
@@ -657,7 +704,7 @@ export function client(CATS: any, agente: any, RUB: any) {
   const PAGES: any = { inicio: ["Início", "house"], rub: ["R.U.B", "chat-circle-dots"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], lista: ["Lista de compras", "list-checks"], extrato: ["Extrato passado", "clock-counter-clockwise"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
   const other = () => (page.startsWith("p") ? others().find((p: any) => "p" + p.id === page) : null);
   function shell() {
-    $("#app").innerHTML = `<header>${mark}<h1></h1><button class="ib" id="mb" aria-label="Abrir menu">${ico("list")}</button></header><main></main><button class="btn pri" id="add">${ico("plus-circle")}Lançar</button>`;
+    $("#app").innerHTML = `<header>${mark}<h1></h1><button class="ib" id="mb" aria-label="Abrir menu">${ico("list")}</button></header><main></main><button class="btn pri" id="add">${ico("plus-circle")}Lançar</button>${rubShell()}`; wireRub();
     $("#mb").onclick = () => $("#menu").showModal(); $("#add").onclick = () => sheet({});
   }
   function render() {
@@ -668,12 +715,12 @@ export function client(CATS: any, agente: any, RUB: any) {
     const title = links.find((l) => l[0] === page)![1];
     $("h1").textContent = title; document.title = title + " | Rubrum Finance";
     $("#menu").innerHTML = `<div class="logo">${mark}${word}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><div class="seg" role="group" aria-label="Aparência"><button data-theme-set="light" aria-pressed="${light()}">${ico("sun")}Claro</button><button data-theme-set="dark" aria-pressed="${!light()}">${ico("moon")}Escuro</button></div><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
-    const views: any = { inicio, painel: () => panel(me()), gastos, lista, rub: rubPage, extrato: extratoPage, orcamento, dicas, relatorios, conta };
+    const views: any = { inicio, painel: () => panel(me()), gastos, lista, extrato: extratoPage, orcamento, dicas, relatorios, conta };
     $("main").innerHTML = other() ? panel(other()) : views[page]();
-    $("#add").style.display = ["conta", "lista", "extrato", "rub"].includes(page) ? "none" : "";
+    $("#add").style.display = ["conta", "lista", "extrato"].includes(page) ? "none" : "";
     if (page === "lista") wireList();
     if (page === "extrato") wirePast();
-    if (page === "rub") wireRub(); else if ($("#ask")) wireAsk();
+    if ($("#ask")) wireAsk(); placeRub();
     if (page === "gastos") $("#q").oninput = (e: any) => { query = e.target.value; $("#gl").innerHTML = gastosBody(); };
     if (page === "conta") {
       onForm($("#fn"), async (v) => { await call("/me", v); toast("Nome salvo"); await load(); });
@@ -687,6 +734,8 @@ export function client(CATS: any, agente: any, RUB: any) {
     const b = e.target.closest("button,a"); if (!b || !S) return; const d = b.dataset;
     if (d.themeSet) { (window as any).setTheme(d.themeSet); return render(); }
     if (b.closest("#menu")) $("#menu").close();
+    if (b.getAttribute("href") === "#rub") { e.preventDefault(); return openRub(true); }
+    if (b.tagName === "A" && b.getAttribute("href")?.startsWith("#") && innerWidth < 640) openRub(false);
     if (d.go) { const n = Number(d.go), wk = page === "relatorios" && rep === "semana"; ref = wk ? plus(ref, 7 * n) : shift(ref, n); pick = ""; if (!wk && month(ref)[0] === month(today())[0]) ref = today(); render(); }
     else if (d.who) { who = Number(d.who); render(); } else if (d.rep) { rep = d.rep; ref = today(); pick = ""; render(); }
     else if (d.day) { pick = pick === d.day ? "" : d.day; render(); }
@@ -718,7 +767,6 @@ export function client(CATS: any, agente: any, RUB: any) {
     // Não redesenha por cima de quem está digitando na conta ou na busca
     const el: any = document.activeElement;
     if (page === "extrato" && $("main")) { if (!RV) { P = await call("/past").catch(() => P); if (page === "extrato" && !RV) render(); } return; }
-    if (page === "rub" && $("#rf")) return;
     if (page === "inicio" && el?.id === "aq") return;
     if (page === "lista" && $("#lb")) { if (el?.closest?.("#lb input")) stale = true; else drawList(); }
     else if (el?.id === "q") $("#gl").innerHTML = gastosBody(); else if (!(page === "conta" && el?.closest?.("main form input") && $("main"))) render();
