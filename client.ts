@@ -17,7 +17,7 @@ export function client(CATS: any, RUST: string, BONE: string) {
   const word = `<svg viewBox="-2 -1 226 27" aria-hidden="true"><path fill="none" stroke="#e6ddd0" stroke-width="4" d="${R(0)}${U(40)}M82 2h15a5 5 0 0 1 0 10a5 5 0 0 1 0 10h-15zM82 12h15${R(122)}${U(162)}M202 24V4l9 10l9-10v20"/></svg>`;
   const KEYS = Object.keys(CATS), MAIN = KEYS.slice(0, 8);
   const COLORS = [["#c2533a", "#8a3524"], ["#e6ddd0", "#a3978a"], ["#3d8fe0", "#25609e"], ["#dca63f", "#9a7226"], ["#6fae86", "#477a59"], ["#b184c9", "#7d5b90"]];
-  const badge = (cat: string) => (MAIN.includes(cat) ? `<img class="bd" src="/icones/${CATS[cat][1]}.webp" alt="" width="256" height="256">` : `<span class="bd">${ico(CATS[cat]?.[1] || "wallet")}</span>`);
+  const badge = (cat: string) => (CATS[cat] ? `<img class="bd" src="/icones/${CATS[cat][1]}.webp" alt="" width="256" height="256">` : `<span class="bd">${ico(cat === "assinaturas" ? "television-simple" : "wallet")}</span>`);
 
   let S: any = null, page = "inicio", ref = today(), who = 0, rep = "semana", pick = "", query = "", es: any = null, toastT: any;
 
@@ -143,12 +143,11 @@ export function client(CATS: any, RUST: string, BONE: string) {
     lazer: [["Procure programas gratuitos na cidade e o dia em que o cinema é mais barato.", "idec"]],
     saude: [["Pergunte pelo genérico: costuma custar menos que o remédio de referência.", "idec"]],
     casa: [["Tire da tomada os aparelhos que não está usando.", "idec"], ["Ligue para a operadora de vez em quando e pergunte por um plano mais barato.", "idec"]],
-    transporte: [["Para trajetos que se repetem, compare o aplicativo com ônibus ou carona.", "info"]],
     assinaturas: [["Veja o que você usou nos últimos 30 dias e cancele o que ficou parado.", "info"], ["Faça rodízio: assine um serviço por vez e vá alternando.", "info"]],
     outros: [["Anote até os gastos pequenos: somados, eles pesam no fim do mês.", "gov"], ["Divida o valor do mês em quatro e use uma parte por semana.", "info"]],
     renda: [["Separe a reserva assim que receber, antes de gastar.", "gov"], ["Programe uma transferência automática para a reserva.", "gov"], ["Dê um objetivo ao dinheiro guardado, como uma viagem. Ajuda a manter a disciplina.", "info"]],
   };
-  const SUBS = ["spotify", "crunchyroll", "assinaturas"], WANTS = ["delivery", "restaurante", "padaria", "compras", "lazer", "beleza", "outros", ...SUBS];
+  const SUBS = ["spotify", "crunchyroll"], WANTS = ["delivery", "restaurante", "padaria", "compras", "lazer", "beleza", "outros", ...SUBS];
   const advice = (k: string) => { const l = ADVICE[SUBS.includes(k) ? "assinaturas" : k] || ADVICE.outros; return l[Math.floor(+day(today()) / 864e5) % l.length]; };
   function tips() {
     const [a, z] = month(today()), len = +z.slice(8), gone = +today().slice(8), pm = shift(today(), -1), pz = month(pm)[1];
@@ -180,7 +179,7 @@ export function client(CATS: any, RUST: string, BONE: string) {
     return l;
   }
   const tipCard = (t: any) => `<article class="tip ${t.good ? "good" : ""}">${badge(t.cat)}<div><b>${t.t}</b><p>${t.x}</p>${t.adv[0] ? `<p class="how">${ico("lightbulb")}<span>${t.adv[0]}</span></p>` : ""}<a class="sm mut" href="${SRC[t.adv[1]][1]}" target="_blank" rel="noopener">Dica: ${SRC[t.adv[1]][0]}</a></div></article>`;
-  const dicas = () => `<section><h2 style="margin-bottom:14px">Para você, com base nos seus gastos</h2><div class="tips all">${tips().map(tipCard).join("")}</div></section><section><h2>Para o dia a dia</h2>${Object.keys(ADVICE).map((k) => `<div class="row" style="align-items:flex-start">${badge(k)}<div><b>${k === "renda" ? "Guardar dinheiro" : k === "delivery" ? "Delivery" : CATS[k][0]}</b>${ADVICE[k].map(([t, s]: any) => `<p class="sm" style="margin-top:6px">${t} <a class="mut" href="${SRC[s][1]}" target="_blank" rel="noopener">${SRC[s][0]}</a></p>`).join("")}</div></div>`).join("")}</section>`;
+  const dicas = () => `<section><h2 style="margin-bottom:14px">Para você, com base nos seus gastos</h2><div class="tips all">${tips().map(tipCard).join("")}</div></section><section><h2>Para o dia a dia</h2>${Object.keys(ADVICE).map((k) => `<div class="row" style="align-items:flex-start">${badge(k)}<div><b>${k === "renda" ? "Guardar dinheiro" : k === "delivery" ? "Delivery" : k === "assinaturas" ? "Assinaturas" : CATS[k][0]}</b>${ADVICE[k].map(([t, s]: any) => `<p class="sm" style="margin-top:6px">${t} <a class="mut" href="${SRC[s][1]}" target="_blank" rel="noopener">${SRC[s][0]}</a></p>`).join("")}</div></div>`).join("")}</section>`;
 
   // ── Início: quanto tenho, quanto nós temos e quanto foi gasto ──
   function inicio() {

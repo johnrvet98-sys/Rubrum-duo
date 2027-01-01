@@ -48,13 +48,12 @@ function iconPng(size: number) {
 }
 const ICONS: Record<string, Buffer> = { "/icon-180.png": iconPng(180), "/icon-512.png": iconPng(512) };
 
-// ───────── Com o que foi gasto: nome e ícone (os oito primeiros usam as imagens de public/icones) ─────────
+// ───────── Com o que foi gasto: nome e imagem em public/icones (os oito primeiros ficam na tela inicial) ─────────
 const CATS: Record<string, [string, string]> = {
-  delivery: ["iFood", "ifood"], spotify: ["Spotify", "spotify"], crunchyroll: ["Crunchyroll", "crunchyroll"],
-  mercado: ["Mercado", "mercado"], gasolina: ["Gasolina", "gasolina"], pet: ["Pet", "pet"], padaria: ["Padaria", "padaria"], outros: ["Aleatório", "outros"],
-  restaurante: ["Comer fora", "fork-knife"], casa: ["Casa e contas", "house-line"],
-  saude: ["Saúde", "heartbeat"], transporte: ["Transporte", "car-profile"], compras: ["Compras", "handbag"], lazer: ["Lazer", "popcorn"],
-  assinaturas: ["Assinaturas", "television-simple"], beleza: ["Beleza", "scissors"], estudos: ["Estudos", "graduation-cap"],
+  delivery: ["iFood", "ifood"], spotify: ["Spotify", "spotify"], crunchyroll: ["Crunchyroll", "crunchyroll"], mercado: ["Mercado", "mercado"],
+  gasolina: ["Gasolina", "gasolina"], pet: ["Pet", "pet"], padaria: ["Padaria", "padaria"], outros: ["Aleatório", "outros"],
+  restaurante: ["Comer fora", "restaurante"], casa: ["Casa e contas", "casa"], saude: ["Saúde", "saude"],
+  compras: ["Compras on-line", "compras"], lazer: ["Lazer", "lazer"], beleza: ["Cabelo e Barba", "beleza"],
 };
 const MAX_PEOPLE = 6;
 
@@ -68,6 +67,9 @@ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS tx(id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, amount INTEGER NOT NULL, descr TEXT NOT NULL, cat TEXT NOT NULL, date TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS budgets(user INTEGER NOT NULL REFERENCES users(id), cat TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(user, cat));
 CREATE INDEX IF NOT EXISTS tx_user_date ON tx(user, date);`);
+// Gastos de tipos que saíram do app passam para Aleatório, com o mesmo nome e valor
+const kept = Object.keys(CATS).map((k) => `'${k}'`).join();
+db.exec(`UPDATE tx SET cat='outros' WHERE kind='out' AND cat NOT IN (${kept}); DELETE FROM budgets WHERE cat NOT IN (${kept});`);
 const one = (q: string, ...a: any[]) => db.query(q).get(...a) as any;
 const all = (q: string, ...a: any[]) => db.query(q).all(...a) as any[];
 const run = (q: string, ...a: any[]) => db.query(q).run(...a);
@@ -251,7 +253,7 @@ const HTML = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><met
 const JS = `(${client})(${JSON.stringify(CATS)},${JSON.stringify(RUST)},${JSON.stringify(BONE)})`;
 const MANIFEST = JSON.stringify({ name: "Rubrum Duo", short_name: "Rubrum Duo", lang: "pt-BR", start_url: "/", display: "standalone", background_color: "#050505", theme_color: "#050505", icons: [{ src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] });
 const FILES: Record<string, [any, string]> = { "/": [HTML, "text/html"], "/app.css": [await Bun.file(import.meta.dir + "/style.css").text(), "text/css"], "/app.js": [JS, "text/javascript"], "/manifest.json": [MANIFEST, "application/manifest+json"], "/icon-180.png": [ICONS["/icon-180.png"], "image/png"], "/icon-512.png": [ICONS["/icon-512.png"], "image/png"] };
-for (const k of ["ifood", "spotify", "crunchyroll", "mercado", "gasolina", "pet", "padaria", "outros"]) FILES[`/icones/${k}.webp`] = [await Bun.file(`${import.meta.dir}/public/icones/${k}.webp`).bytes(), "image/webp"];
+for (const [, k] of Object.values(CATS)) FILES[`/icones/${k}.webp`] = [await Bun.file(`${import.meta.dir}/public/icones/${k}.webp`).bytes(), "image/webp"];
 const SAFE = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "strict-transport-security": "max-age=31536000", "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
 
 Bun.serve({
