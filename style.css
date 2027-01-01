@@ -95,6 +95,15 @@ span.bd i{font-size:calc(var(--z,44px)*.54)}
 .st{display:inline-flex;gap:8px;align-items:center;font-weight:600}.st i{font-size:20px}.st.azul{color:var(--info)}.st.verm{color:var(--bad)}.st.lim{color:var(--warn)}
 .neg{color:var(--bad)}
 .pos{color:var(--ok)}
+/* agente */
+.ag{padding:20px;border-radius:24px;background:var(--s1);display:grid;gap:8px;border:1px solid color-mix(in srgb,var(--ac) 45%,transparent);--ac:var(--ok)}.ag.slow{--ac:var(--warn)}.ag.stop{--ac:var(--bad)}.ag.ask{--ac:var(--acc)}
+.ag .st{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--ac)}.ag .st i{font-size:26px}.ag h2{font-size:25px;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}.ag p{font-size:17px;line-height:1.45;max-width:60ch}.ag .acts{margin-top:8px}
+.rf .sm b,.rf.sm b{display:inline}.rf{display:flex;justify-content:space-between;gap:10px}.rf .num{font-size:inherit}.rf b.high,.rf b.top{color:var(--warn)}.rf b.low,.rf b.ok{color:var(--ok)}.mk{position:relative;height:8px;border-radius:4px;background:var(--s2);margin:8px 0}.mk i{display:block;height:100%;border-radius:4px;background:var(--ok)}.mk.high i,.mk.top i{background:var(--warn)}.mk.none i{background:var(--mut)}.mk u{position:absolute;top:-4px;height:16px;width:3px;border-radius:2px;background:var(--bone);margin-left:-1px}
+.srcs{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:15px}.srcs a{padding:6px 0;color:var(--bone)}
+.ph-x::before,.ph-list::before,.ph-caret-left::before,.ph-caret-right::before{visibility:hidden}
+/* extrato passado */
+.up{position:relative;cursor:pointer}.up input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;cursor:pointer}.up:focus-within{outline:2px solid var(--bone);outline-offset:2px}
+.rv .bb{border-radius:50%}.rv .ck{width:40px;height:44px;display:grid;place-items:center;color:var(--ok);margin-right:-6px}.rv .ck i{font-size:28px}.rv.off{opacity:.5}.rv.off .ck{color:var(--mut)}.rv{gap:12px}
 /* lista de compras */
 .addp{display:flex;gap:10px}.addp input{flex:1;min-width:0}.addp .btn{padding:0 17px}
 #sg{display:grid;gap:8px}#sg .chips{max-height:140px;overflow:auto}#sg .chips button{display:inline-flex;align-items:center;gap:7px}#sg .chips i{font-size:15px}

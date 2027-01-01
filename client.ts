@@ -1,5 +1,5 @@
 // Aplicativo que roda no navegador. O servidor envia esta função como texto, então ela não pode usar nada de fora.
-export function client(CATS: any) {
+export function client(CATS: any, agente: any) {
   const $ = (s: string, r: any = document) => r.querySelector(s);
   const esc = (s: any) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const ico = (n: string) => `<i class="ph-duotone ph-${n}" aria-hidden="true"></i>`;
@@ -18,7 +18,9 @@ export function client(CATS: any) {
   const KEYS = Object.keys(CATS), MAIN = KEYS.slice(0, 8);
   // Tema: o aro dos símbolos é azul no claro e vermelho no escuro
   const light = () => document.documentElement.dataset.theme === "light";
-  const badge = (cat: string) => (CATS[cat] ? `<img class="bd" src="/icones/${light() ? "" : "escuro/"}${CATS[cat][1]}.webp" alt="" width="256" height="256">` : `<span class="bd">${ico(cat === "assinaturas" ? "television-simple" : "wallet")}</span>`);
+  const XC: any = { pix: ["Pix e saques", "arrows-left-right"], taxas: ["Tarifas e juros", "bank"], fatura: ["Pagamento de fatura", "credit-card"], guardado: ["Guardado", "piggy-bank"], renda: ["Recebido", "wallet"], assinaturas: ["Assinaturas", "television-simple"] };
+  const label = (cat: string) => (CATS[cat] || XC[cat])[0];
+  const badge = (cat: string) => (CATS[cat] ? `<img class="bd" src="/icones/${light() ? "" : "escuro/"}${CATS[cat][1]}.webp" alt="" width="256" height="256">` : `<span class="bd">${ico(XC[cat]?.[1] || "wallet")}</span>`);
 
   let S: any = null, page = "inicio", ref = today(), who = 0, rep = "semana", pick = "", query = "", es: any = null, toastT: any;
 
@@ -113,7 +115,7 @@ export function client(CATS: any) {
   const split = (by: number[], total: number) => by.map((v, i) => (v ? `<i class="c${i}" style="width:${(v / total) * 100}%"></i>` : "")).join("");
   const catRows = (l: any[]) => {
     const cs = byCat(l), top = cs[0]?.total || 1, tot = sum(l);
-    return cs.map((k) => `<div class="row">${badge(k.cat)}<div><div class="hd" style="margin:0"><b>${CATS[k.cat][0]}</b><span class="num">${brl(k.total)}</span></div><div class="bar" style="width:${Math.max(3, (k.total / top) * 100)}%">${split(k.by, k.total)}</div><span class="sm mut">${pct(k.total, tot)}% em ${k.n} ${k.n > 1 ? "gastos" : "gasto"}</span></div></div>`).join("");
+    return cs.map((k) => `<div class="row">${badge(k.cat)}<div><div class="hd" style="margin:0"><b>${label(k.cat)}</b><span class="num">${brl(k.total)}</span></div><div class="bar" style="width:${Math.max(3, (k.total / top) * 100)}%">${split(k.by, k.total)}</div><span class="sm mut">${pct(k.total, tot)}% em ${k.n} ${k.n > 1 ? "gastos" : "gasto"}</span></div></div>`).join("");
   };
   // Aba de um lançamento: símbolo no canto, nome e valor debitado
   function tab(t: any, right: string) {
@@ -133,6 +135,9 @@ export function client(CATS: any) {
   const SRC: any = {
     serasa: ["Serasa", "https://www.serasa.com.br/blog/economizar-com-delivery/"], mercado: ["Serasa", "https://www.serasa.com.br/blog/economizar-no-supermercado/"],
     info: ["InfoMoney", "https://www.infomoney.com.br/minhas-financas/ifood-uber-99-e-mais-como-impedir-que-gastos-invisiveis-corroam-o-salario-em-2027/"],
+    ibge: ["IBGE, orçamento das famílias", "https://agenciadenoticias.ibge.gov.br/agencia-noticias/2012-agencia-de-noticias/noticias/48781-despesas-com-alimentacao-e-saude-ganham-espaco-no-orcamento-das-familias"], ipca: ["Peso da gasolina no IPCA", "https://www.contabeis.com.br/noticias/81357/ipca-muda-cesta-de-produtos-e-servicos-em-2027/"], petpct: ["Gastos com pets, Serasa", "https://www.band.com.br/pets/gastos-com-pets-chegam-a-8-do-orcamento-dos-brasileiros"], pet: ["Serasa", "https://www.serasa.com.br/blog/guia-pets"],
+    klavi: ["Gasto médio com delivery, Klavi", "https://centraldovarejo.com.br/ifood-domina-mercado-de-delivery-no-brasil-diz-pesquisa/"], nyu: ["Estudo da NYU", "https://www.stern.nyu.edu/experience-stern/about/departments-centers-initiatives/centers-of-research/fubon-center-technology-business-and-innovation/research/research-papers/doctoral-fellow-research/fintech-nudges"], meta: ["Journal of Consumer Research", "https://research-portal.st-andrews.ac.uk/en/publications/the-influence-of-budgets-on-consumer-spending-2/"],
+    trap: ["Estudo de Ghosh e Huang", "https://www.behavioraleconomics.com/the-budgeting-app-trap-when-spending-information-backfires/"], columbia: ["Universidade Columbia", "https://business.columbia.edu/insights/chazen-global-insights/payday-consumers-feel-license-spend"], nber: ["American Economic Review", "https://www.aeaweb.org/doi/10.1257/aer.20231612"], lista: ["Marketing Letters", "https://link.springer.com/article/10.1007/s11002-013-9255-0"], reserva: ["Serasa, reserva financeira", "https://www.serasa.com.br/ensina/suas-economias/reserva-financeira/"],
     idec: ["Idec", "https://idec.org.br/print/24832"], gov: ["Ministério da Fazenda", "https://www.gov.br/fazenda/pt-br/acesso-a-informacao/acoes-e-programas/desenrola-brasil/educacao-financeira/guia-guardar-dinheiro_atualizacao-ago2023.pdf"],
   };
   const ADVICE: any = {
@@ -168,19 +173,38 @@ export function client(CATS: any) {
     }
     const subs = sum(now.filter((t: any) => SUBS.includes(t.cat))), ns = now.filter((t: any) => SUBS.includes(t.cat)).length;
     if (ns >= 2) add(50, "assinaturas", "Quanto suas assinaturas custam por ano", `${brl(subs)} neste mês viram ${brl(subs * 12)} em um ano. Você usa todas?`, advice("assinaturas"));
-    // Ritmo do mês: contas da casa não se repetem todo dia, então ficam fora da projeção
-    const fixedCost = sum(now.filter((t: any) => t.cat === "casa" || SUBS.includes(t.cat))), proj = fixedCost + ((spent - fixedCost) / gone) * len;
-    if (got && spent > got) add(98, "renda", "Você gastou mais do que recebeu neste mês", `A diferença já é de ${brl(spent - got)}. Comece segurando o que dá para adiar.`, ADVICE.compras[0]);
-    else if (got && gone >= 7 && gone < len && proj > got) add(90, "renda", "Nesse ritmo, o dinheiro não fecha o mês", `Os gastos podem chegar a ${brl(Math.round(proj))}, e você recebeu ${brl(got)}.`, ADVICE.outros[1]);
-    const wants = sum(now.filter((t: any) => WANTS.includes(t.cat)));
-    if (got && wants > got * 0.3) add(65, "renda", "Os gastos que dão para adiar estão altos", `Eles levaram ${pct(wants, got)}% do que você recebeu. Uma referência comum é ficar em até 30%.`, ["Use 50% para o essencial, 30% para o resto e 20% para guardar, adaptando à sua realidade.", "info"]);
-    if (ins(S.me).some((t: any) => t.date <= today() && t.date >= plus(today(), -3))) add(40, "renda", "Você recebeu! Guarde primeiro", "Separar agora é mais fácil do que esperar sobrar no fim do mês.", ADVICE.renda[0], true);
+    // O agente fala primeiro; as dicas de cada tipo entram só onde ele ainda não falou
+    const A = think(), said = new Set(A.cards.map((c: any) => c.cat)), rest = l.filter((t) => t.w >= 98 || !said.has(t.cat));
+    l.length = 0; l.push(...A.cards, ...rest);
     l.sort((x, y) => y.w - x.w);
     if (!l.length) { const ks = ["delivery", "mercado", "renda", "gasolina", "compras"], k = ks[Math.floor(+day(today()) / 864e5) % ks.length]; l.push({ cat: k, t: "Dica do dia", x: advice(k)[0], adv: ["", advice(k)[1]] }); }
     return l;
   }
-  const tipCard = (t: any) => `<article class="tip ${t.good ? "good" : ""}">${badge(t.cat)}<div><b>${t.t}</b><p>${t.x}</p>${t.adv[0] ? `<p class="how">${ico("lightbulb")}<span>${t.adv[0]}</span></p>` : ""}<a class="sm mut" href="${SRC[t.adv[1]][1]}" target="_blank" rel="noopener">Dica: ${SRC[t.adv[1]][0]}</a></div></article>`;
-  const dicas = () => `<section><h2 style="margin-bottom:14px">Para você, com base nos seus gastos</h2><div class="tips all">${tips().map(tipCard).join("")}</div></section><section><h2>Para o dia a dia</h2>${Object.keys(ADVICE).map((k) => `<div class="row" style="align-items:flex-start">${badge(k)}<div><b>${k === "renda" ? "Guardar dinheiro" : k === "delivery" ? "Delivery" : k === "assinaturas" ? "Assinaturas" : CATS[k][0]}</b>${ADVICE[k].map(([t, s]: any) => `<p class="sm" style="margin-top:6px">${t} <a class="mut" href="${SRC[s][1]}" target="_blank" rel="noopener">${SRC[s][0]}</a></p>`).join("")}</div></div>`).join("")}</section>`;
+  const tipCard = (t: any) => `<article class="tip ${t.good ? "good" : ""}">${badge(t.cat)}<div><b>${t.t}</b><p>${t.x}</p>${t.adv[0] ? `<p class="how">${ico("lightbulb")}<span>${t.adv[0]}</span></p>` : ""}<a class="sm mut" href="${SRC[t.adv[1]][1]}" target="_blank" rel="noopener">Fonte: ${SRC[t.adv[1]][0]}</a></div></article>`;
+  // ── Agente: junta os números do grupo (ou só os meus, se alguém não soma o saldo) e pede a análise ──
+  function think() {
+    const has = (p: any) => S.tx.some((t: any) => t.user === p.id && t.kind === "in"), group = others().length > 0 && S.people.every((p: any) => sees(p) && has(p)) && me().shares, ids = group ? S.people.map((p: any) => p.id) : [S.me], mine = (t: any) => ids.includes(t.user);
+    const hist: any = {};
+    for (let i = 1; i <= 3; i++) {
+      const k = shift(today(), -i).slice(0, 7), out: any = {}; let got = 0;
+      for (const id of ids) {
+        // O mesmo mês pode estar no app e no extrato: vale o maior, para não contar duas vezes
+        const a: any = {}, b: any = {}; let ga = 0, gb = 0, sal = 0;
+        for (const t of S.tx) if (t.user === id && t.date.startsWith(k) && t.cat !== "saldo") { if (t.kind === "in") ga += t.amount; else a[t.cat] = (a[t.cat] || 0) + t.amount; }
+        for (const t of S.hist) if (t.user === id && t.m === k) { if (t.kind === "in") { gb += t.total; sal += t.sal || 0; } else { const c = CATS[t.cat] ? t.cat : "outros"; b[c] = (b[c] || 0) + t.total; } }
+        for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) out[c] = (out[c] || 0) + Math.max(a[c] || 0, b[c] || 0);
+        got += Math.max(ga, sal || gb);
+      }
+      if (Object.keys(out).length) hist[k] = { out, got };
+    }
+    const known = S.people.filter((p: any) => ids.includes(p.id)).every(has);
+    return agente({ today: today(), d: +today().slice(8), len: +month(today())[1].slice(8), brl, group, people: ids.length, hist, known, balance: ids.reduce((a: number, id: number) => a + balance(id), 0), budgets: group ? {} : S.budgets, outs: outs().filter(mine), ins: S.tx.filter((t: any) => t.cat === "renda" && mine(t)) });
+  }
+  const FACE: any = { go: ["thumbs-up", "Tranquilo"], slow: ["hand-palm", "Maneirar"], stop: ["warning-octagon", "Freio"], ask: ["chat-circle-dots", "Para começar"] };
+  const agentBox = (A: any) => `<section class="ag ${A.level}" aria-label="Dica de hoje"><span class="st">${ico(FACE[A.level][0])}${FACE[A.level][1]}</span><h2>${A.title}</h2><p>${A.text}</p>${A.level === "ask" ? `<div class="acts"><button class="btn pri" data-fix>Informar saldo</button><button class="btn" data-new="in">Lançar o que recebi</button></div>` : ""}</section>`;
+  const TAG: any = { none: "", low: "Abaixo", ok: "Na média", high: "Acima", top: "Bem acima" };
+  const compare2 = (A: any) => (A.refs.length ? `<section><h2>${A.group ? "Vocês" : "Você"} e a média</h2><p class="sm mut" style="margin-bottom:6px">O risco marca quanto costuma gastar uma família com renda de ${brl(A.income)}. É uma referência, não uma regra: quem paga aluguel ou roda muito de carro passa dela com motivo.</p>${A.refs.map((r: any) => { const top = Math.max(r.v, r.r) * 1.15; return `<div class="row">${badge(r.cat)}<div style="flex:1"><div class="rf"><b>${r.name}</b><span class="num">${brl(r.v)}</span></div><div class="mk ${r.level}"><i style="width:${(r.v / top) * 100}%"></i><u style="left:${(r.r / top) * 100}%"></u></div><div class="rf sm mut"><span>${TAG[r.level] ? `<b class="${r.level}">${TAG[r.level]}</b>, ` : ""}${r.from}</span><span>média ${brl(Math.round(r.r / 100) * 100).replace(/,00$/, "")}</span></div></div></div>`; }).join("")}</section>` : "");
+  const dicas = () => { const A: any = think(); return `${agentBox(A)}<section><h2 style="margin-bottom:14px">Para você, com base nos seus gastos</h2><div class="tips all">${tips().map(tipCard).join("")}</div></section>${compare2(A)}<section><h2>De onde vêm os números</h2><p class="sm mut">As médias são da pesquisa do IBGE de 2024 e 2025 com famílias de todo o país, ajustadas para a sua renda. Gasolina usa o peso dela na inflação oficial, e pet, uma pesquisa do Serasa. As regras dos avisos seguem estudos sobre aplicativos de finanças.</p><p class="srcs">${["ibge", "ipca", "petpct", "klavi", "nyu", "meta", "trap", "columbia", "nber", "lista", "reserva"].map((k) => `<a href="${SRC[k][1]}" target="_blank" rel="noopener">${SRC[k][0]}</a>`).join("")}</p></section><section><h2>Para o dia a dia</h2>${Object.keys(ADVICE).map((k) => `<div class="row" style="align-items:flex-start">${badge(k)}<div><b>${k === "renda" ? "Guardar dinheiro" : k === "delivery" ? "Delivery" : k === "assinaturas" ? "Assinaturas" : CATS[k][0]}</b>${ADVICE[k].map(([t, s]: any) => `<p class="sm" style="margin-top:6px">${t} <a class="mut" href="${SRC[s][1]}" target="_blank" rel="noopener">${SRC[s][0]}</a></p>`).join("")}</div></div>`).join("")}</section>`; };
 
   // ── Início: quanto tenho, quanto nós temos e quanto foi gasto ──
   function inicio() {
@@ -188,11 +212,11 @@ export function client(CATS: any) {
     const mineOut = sum(inMonth(outs(S.me))), allOut = sum(inMonth(outs())), out = S.people.filter((p: any) => !p.shares), we = sum(sharing.map((p: any) => ({ amount: balance(p.id) })));
     const got = sum(inMonth(ins(S.me)));
     const recent = S.tx.filter((t: any) => t.cat !== "saldo").slice(0, 6), group = others().length > 0;
-    return `<section><p class="mut">Eu tenho</p>${has ? `<p class="hero ${bal < 0 ? "neg" : ""}" style="margin-bottom:4px">${brl(bal)}</p><button class="lk sm" data-fix>Acertar saldo</button>` : `<p class="hero" style="margin-bottom:14px">${brl(0)}</p><button class="btn pri" data-fix>${ico("wallet")}Informar quanto eu tenho</button>`}
+    return `${agentBox(think())}<section class="b0"><div class="hd" style="margin-bottom:12px"><h2>Dicas para ${group ? "vocês" : "você"}</h2><a class="lk sm" href="#dicas">Ver todas</a></div><div class="tips">${tips().slice(0, 4).map(tipCard).join("")}</div></section>
+      <section><p class="mut">Eu tenho</p>${has ? `<p class="hero ${bal < 0 ? "neg" : ""}" style="margin-bottom:4px">${brl(bal)}</p><button class="lk sm" data-fix>Acertar saldo</button>` : `<p class="hero" style="margin-bottom:14px">${brl(0)}</p><button class="btn pri" data-fix>${ico("wallet")}Informar quanto eu tenho</button>`}
       <div class="fig" style="margin-top:20px"><div><span class="sm mut">Nós temos</span>${group ? `<span class="num ${we < 0 ? "neg" : ""}">${brl(we)}</span><span class="sm mut">${out.length ? `Sem o saldo de ${out.map((p: any) => (p.id === S.me ? "você" : esc(p.name))).join(" e ")}` : `${sharing.length} pessoas somadas`}</span>` : `<button class="lk sm" data-invite style="display:block">Convidar alguém</button>`}${group && !me().shares ? `<br><button class="lk sm" data-sum>Somar o meu</button>` : ""}</div>
       <div><span class="sm mut">Gasto em ${fmt(today(), { month: "long" })}</span><span class="num">${brl(group ? allOut : mineOut)}</span>${group ? `<span class="sm mut">${brl(mineOut)} são meus</span>` : ""}</div></div></section>
       <section><div class="hd" style="margin-bottom:12px"><h2>Com o que você gastou?</h2><button class="lk sm" data-pick="">Ver mais</button></div>${picks("home")}</section>
-      <section><div class="hd" style="margin-bottom:12px"><h2>Dicas para você</h2><a class="lk sm" href="#dicas">Ver todas</a></div><div class="tips">${tips().slice(0, 3).map(tipCard).join("")}</div></section>
       <section><div class="hd"><h2>Meu mês</h2><a class="lk sm" href="#painel">Ver detalhes</a></div>${tail(byCat(inMonth(outs(S.me))), Math.max(got, mineOut, 1), idx(S.me))}<p style="margin-top:12px">${result(got, mineOut) || `<button class="lk sm" data-new="in">Lançar o que recebi neste mês</button>`}</p></section>
       ${recent.length ? `<section><div class="hd"><h2>Últimos lançamentos</h2><button class="lk sm" data-all="0">Ver gastos</button></div>${tabs(recent, (t) => [t.user === S.me || !group ? "" : person(t.user).name, shortDay(t.date)].filter(Boolean).join(", "))}</section>` : ""}`;
   }
@@ -459,8 +483,144 @@ export function client(CATS: any) {
     if (!d.open) d.showModal();
   }
 
+  // ── Extrato passado ──
+  let P: any = null, RV: any = null, pper = "mes", pref = "", pwho = 0, more = false, busy = "";
+  const NOSPEND = ["fatura", "guardado"];
+  const pOut = (uid = pwho) => P.entries.filter((e: any) => e.kind === "out" && !NOSPEND.includes(e.cat) && (!uid || e.user === uid));
+  const yearOf = (s: string) => [s.slice(0, 4) + "-01-01", s.slice(0, 4) + "-12-31"];
+  const pRange = (s: string) => (pper === "semana" ? week(s) : pper === "mes" ? month(s) : yearOf(s));
+  const pMove = (s: string, n: number) => (pper === "semana" ? plus(s, 7 * n) : shift(s, pper === "mes" ? n : 12 * n));
+  const fileNote = `<label class="btn pri wide up">${ico("file-arrow-up")}<span>Enviar extrato</span><input type="file" id="pf" multiple accept=".pdf,.ofx,.csv,.txt,application/pdf,text/csv,application/x-ofx"></label>`;
+
+  function extratoPage() {
+    if (!P) return `<p class="empty">Carregando…</p>`;
+    if (RV) return reviewPage();
+    const up = `<section style="display:grid;gap:12px">${fileNote}<p class="err" id="pe" role="alert">${esc(busy)}</p></section>`;
+    if (!P.entries.length) return `<section style="display:grid;gap:10px"><h2>Veja para onde foi o dinheiro</h2><p class="mut">Envie o extrato da conta ou a fatura do cartão. O app reconhece as empresas, separa por tipo e mostra onde dá para economizar.</p></section>${up}<section><h2 style="margin-bottom:6px">Como pegar o extrato</h2><p class="mut">No app do banco, abra o extrato ou a fatura, toque em exportar ou compartilhar e salve em <b>PDF, OFX ou CSV</b>. OFX e CSV são os mais precisos.</p></section><section class="note">${ico("lock-simple")}<div><p class="sm mut">O arquivo é lido no seu aparelho e não é enviado. Só os lançamentos que você confirmar ficam salvos, e eles não mudam o seu saldo.</p></div></section>`;
+    return pastReport() + `<section class="b0"><h2>Extratos enviados</h2>${up}${P.files.map((f: any) => `<div class="row">${ico("file-text")}<div><b>${esc(f.name)}</b><span class="sm mut">${f.n} lançamentos, ${shortYear(f.a)} a ${shortYear(f.z)}</span></div><button class="ib" data-past="drop" data-id="${f.id}" aria-label="Apagar ${esc(f.name)}">${ico("trash")}</button></div>`).join("")}</section>`;
+  }
+  const shortYear = (s: string) => fmt(s, { day: "2-digit", month: "2-digit", year: "2-digit" });
+
+  // Conferência antes de salvar: agrupa por empresa
+  function groups() {
+    const m: any = {}; for (const r of RV.rows) { const k = r.kind + "|" + r.name, g = (m[k] ||= { k, name: r.name, kind: r.kind, cat: r.cat, known: r.known, on: !RV.off[k], n: 0, total: 0 }); g.n++; g.total += r.amount; }
+    const rank = (g: any) => (g.kind === "in" ? 2 : NOSPEND.includes(g.cat) ? 3 : g.known ? 1 : 0);
+    return Object.values(m).sort((a: any, b: any) => rank(a) - rank(b) || b.total - a.total) as any[];
+  }
+  function reviewPage() {
+    const gs = groups(), dates = RV.rows.map((r: any) => r.date).sort(), spend = gs.filter((g) => g.kind === "out" && g.on && !NOSPEND.includes(g.cat)), un = gs.filter((g) => !g.known && g.kind === "out");
+    const line = (g: any) => `<div class="row rv ${g.on ? "" : "off"}"><button class="bb" data-past="type" data-k="${esc(g.k)}" aria-label="Trocar o tipo de ${esc(g.name)}" ${g.kind === "in" ? "disabled" : ""}>${badge(g.cat)}</button><div><b>${esc(g.name)}</b><span class="sm mut">${label(g.cat)}${g.n > 1 ? `, ${g.n} vezes` : ""}</span></div><span class="num">${g.kind === "in" ? "+ " : ""}${brl(g.total)}</span><button class="ck" data-past="tick" data-k="${esc(g.k)}" aria-pressed="${g.on}" aria-label="Salvar ${esc(g.name)}">${ico(g.on ? "check-circle" : "circle")}</button></div>`;
+    const part = (t: string, x: string, l: any[]) => (l.length ? `<section><h2>${t}</h2>${x ? `<p class="sm mut">${x}</p>` : ""}${l.map(line).join("")}</section>` : "");
+    return `<section><p class="mut">${esc(RV.name)}</p><p class="hero" style="margin-bottom:8px">${brl(sum(spend.map((g) => ({ amount: g.total }))))}</p><p>${RV.rows.length} lançamentos, de ${shortYear(dates[0])} a ${shortYear(dates[dates.length - 1])}</p>${others().length ? `<p class="sm mut" style="margin-top:8px">Os gastos salvos aparecem para o seu grupo. Desmarque o que não quiser mostrar.</p>` : ""}</section>
+      ${part("Não reconheci estes", "Toque no símbolo para escolher o tipo. O app lembra na próxima vez.", un)}${part("Gastos reconhecidos", "", gs.filter((g) => g.known && g.kind === "out" && !NOSPEND.includes(g.cat)))}${part("Recebidos", "", gs.filter((g) => g.kind === "in" && !NOSPEND.includes(g.cat)))}${part("Não contam como gasto", "Fatura e dinheiro guardado ficam fora da soma, para nada ser contado duas vezes.", gs.filter((g) => NOSPEND.includes(g.cat)))}
+      <div id="ft"><button class="btn" data-past="cancel">Cancelar</button><button class="btn pri" style="flex:1" data-past="save">Salvar no histórico</button></div>`;
+  }
+
+  // O que os gastos mostram e o que dá para melhorar
+  function insights(o: any[], before: any[], got: number, months: number) {
+    const tot = sum(o), l: any[] = [], we = !pwho && others().length > 0, other = pwho && pwho !== S.me, V = we ? "vocês" : other ? person(pwho).name : "você", pl = we ? "am" : "a", per = pper === "semana" ? "na semana" : pper === "mes" ? "no mês" : "por mês";
+    const add = (cat: string, t: string, x: string, adv: any) => l.push({ cat, t, x, adv }), cs = byCat(o), m: any = {};
+    for (const e of o) { const g = (m[e.name] ||= { name: e.name, cat: e.cat, n: 0, total: 0 }); g.n++; g.total += e.amount; }
+    const names = Object.values(m) as any[], top = cs.find((c) => !["pix", "outros"].includes(c.cat)) || cs[0];
+    if (top) add(top.cat, `Onde ${V} mais gast${pl}: ${label(top.cat)}`, `${brl(top.total)} em ${top.n} ${top.n > 1 ? "compras" : "compra"}, ${pct(top.total, tot)}% de tudo.`, (ADVICE[SUBS.includes(top.cat) ? "assinaturas" : top.cat] || ADVICE.outros)[top.cat === "casa" ? 1 : 0]);
+    const fees = cs.find((c) => c.cat === "taxas");
+    if (fees) add("taxas", "Dinheiro perdido com tarifas e juros", `Foram ${brl(fees.total)}. É um gasto que dá para zerar.`, ["Peça ao banco o pacote de serviços essenciais, que é gratuito, e deixe as contas no débito automático.", "idec"]);
+    const habit = names.filter((n) => WANTS.includes(n.cat) && !SUBS.includes(n.cat) && n.n >= 4).sort((a, b) => b.total - a.total)[0];
+    if (habit) add(habit.cat, `${esc(habit.name)} aparece ${habit.n} vezes`, `Soma ${brl(habit.total)}, média de ${brl(Math.round(habit.total / habit.n))} por vez. Cortar 1 a cada 4 libera cerca de ${brl(Math.round(habit.total / 4 / months))} ${per}.`, advice(habit.cat));
+    if (before.length) {
+      const pb: any = {}; for (const c of byCat(before)) pb[c.cat] = c.total;
+      const up = cs.map((c) => ({ ...c, d: c.total - (pb[c.cat] || 0) })).filter((c) => pb[c.cat] && c.d >= 3000 && c.total > pb[c.cat] * 1.2).sort((a, b) => b.d - a.d)[0];
+      if (up) add(up.cat, `${label(up.cat)} subiu`, `De ${brl(pb[up.cat])} para ${brl(up.total)}: ${brl(up.d)} a mais que ${pper === "semana" ? "na semana" : pper === "mes" ? "no mês" : "no ano"} anterior.`, (ADVICE[up.cat] || ADVICE.outros)[0]);
+    }
+    const small = o.filter((e) => e.amount < 3000 && !SUBS.includes(e.cat));
+    if (small.length >= 8 && sum(small) >= tot * 0.05) add("outros", "Gastos pequenos que somam", `${small.length} compras de menos de R$ 30 viraram ${brl(sum(small))}.`, ADVICE.outros[0]);
+    // Cobranças que se repetem: mesmo nome em três meses ou mais, com valor parecido
+    const rep: any = {}; for (const e of pOut()) if (!["pix", "mercado", "gasolina", "padaria", "casa", "saude", "taxas"].includes(e.cat)) (rep[e.name] ||= []).push(e);
+    const subs = Object.values(rep).map((r: any) => { const ms = new Set(r.map((e: any) => e.date.slice(0, 7))), v = r.map((e: any) => e.amount); return ms.size >= 3 && r.length <= ms.size + 1 && Math.max(...v) <= Math.min(...v) * 1.25 ? r[0] : null; }).filter((e: any) => e && e.date >= plus(pref, -75)) as any[];
+    if (subs.length) add("assinaturas", "Cobranças que se repetem todo mês", `${subs.slice(0, 6).map((e) => `${esc(e.name)} (${brl(e.amount)})`).join(", ")}. Juntas, ${brl(sum(subs) * 12)} por ano.`, ADVICE.assinaturas[0]);
+    const pix = cs.find((c) => c.cat === "pix");
+    if (pix && pix.total >= tot * 0.2) add("pix", "Muito dinheiro saiu por Pix", `${brl(pix.total)}, ${pct(pix.total, tot)}% do total. O banco não diz com o que foi: toque neles no histórico e escolha o tipo.`, ADVICE.outros[0]);
+    if (got && tot > got) add("renda", `Saiu mais do que entrou`, `A diferença foi de ${brl(tot - got)}.`, ADVICE.outros[1]);
+    return l;
+  }
+  function pastReport() {
+    const all = pOut(), last = P.entries[0].date; if (!pref) pref = P.entries.reduce((a: string, e: any) => (e.date > a ? e.date : a), last);
+    const [a, z] = pRange(pref), [pa, pz] = pRange(pMove(pref, -1)), o = range(all, a, z), before = range(all, pa, pz), tot = sum(o), pt = sum(before), group = others().length > 0;
+    const incs = range(P.entries.filter((e: any) => e.kind === "in" && !NOSPEND.includes(e.cat) && (!pwho || e.user === pwho)), a, z), got = sum(incs), months = pper === "ano" ? Math.max(1, new Set(o.map((e) => e.date.slice(0, 7))).size) : 1;
+    const text = pper === "semana" ? `${shortDay2(a)} a ${shortYear(z)}` : pper === "mes" ? mName(a) : a.slice(0, 4), ed = P.entries.map((e: any) => e.date).sort();
+    const bars: any[] = []; if (pper === "ano") for (let i = 0; i < 12; i++) { const k = a.slice(0, 5) + String(i + 1).padStart(2, "0"); bars.push({ t: fmt(k + "-01", { month: "short" }).replace(".", "").slice(0, 3), full: mName(k + "-01"), l: o.filter((e) => e.date.startsWith(k)) }); } else for (let x = a, i = 0; x <= z; x = plus(x, 1), i++) bars.push({ t: pper === "semana" ? fmt(x, { weekday: "short" }).replace(".", "") : i % 5 === 0 ? i + 1 : "", full: fmt(x, { day: "numeric", month: "long" }), l: o.filter((e) => e.date === x) });
+    const max = Math.max(...bars.map((b) => sum(b.l)), 1), sel = bars[Number(pick)] && pick !== "" ? bars[Number(pick)] : null, comp: any = {};
+    for (const e of o) { const g = (comp[e.name] ||= { name: e.name, cat: e.cat, n: 0, total: 0 }); g.n++; g.total += e.amount; }
+    const firms = (Object.values(comp) as any[]).sort((x, y) => y.total - x.total), hist = [...o, ...incs].sort((x, y) => (x.date < y.date ? 1 : -1)), d = tot - pt;
+    return `<div style="display:grid;gap:14px">${pseg("per", pper, [["semana", "Semanal"], ["mes", "Mensal"], ["ano", "Anual"]])}${group ? pseg("who", pwho, [[0, "Todos"], [S.me, "Meu"], ...others().map((p: any) => [p.id, p.name])]) : ""}
+      <div class="per"><button class="ib" data-past="go" data-n="-1" aria-label="Período anterior" ${pz < ed[0] ? 'disabled style="opacity:.25"' : ""}>${ico("caret-left")}</button><b>${text}</b><button class="ib" data-past="go" data-n="1" aria-label="Próximo período" ${z >= ed[ed.length - 1] ? 'disabled style="opacity:.25"' : ""}>${ico("caret-right")}</button></div></div>
+      <section><p class="mut">Saiu no período</p><p class="hero" style="margin-bottom:8px">${brl(tot)}</p>${pt ? `<p>${d ? `${brl(Math.abs(d))} ${d > 0 ? "a mais" : "a menos"} que no período anterior` : "Igual ao período anterior"}</p>` : ""}${got ? `<p class="mut">Entrou ${brl(got)}</p>` : ""}${pper === "ano" && o.length ? `<p class="mut">Média de ${brl(Math.round(tot / months))} por mês</p>` : ""}</section>
+      ${o.length ? `<section><h2 style="margin-bottom:14px">O que os gastos mostram</h2><div class="tips all">${insights(o, before, got, months).map(tipCard).join("")}</div></section>
+      <section><h2 style="margin-bottom:4px">${pper === "ano" ? "Mês a mês" : "Dia a dia"}</h2><p class="sm mut" style="margin-bottom:12px" aria-live="polite">${sel ? `${sel.full}: ${brl(sum(sel.l))}` : "Toque em uma barra para ver o valor."}</p><div class="chart ${sel ? "" : "none"}">${bars.map((b, i) => `<button data-past="bar" data-n="${i}" aria-pressed="${String(i) === pick}" aria-label="${b.full}: ${brl(sum(b.l))}">${b.l.length ? S.people.map((p: any, n: number) => { const v = sum(b.l.filter((e: any) => e.user === p.id)); return v ? `<i class="c${n}" style="height:${Math.max(3, (v / max) * 140)}px"></i>` : ""; }).reverse().join("") : '<i class="z"></i>'}<span>${b.t}</span></button>`).join("")}</div></section>
+      <section><h2>Por tipo de gasto</h2>${catRows(o)}</section>
+      <section><h2>Por empresa</h2>${firms.slice(0, 10).map((f) => `<div class="row">${badge(f.cat)}<div><b>${esc(f.name)}</b><span class="sm mut">${f.n} ${f.n > 1 ? "vezes" : "vez"}</span></div><span class="num">${brl(f.total)}</span></div>`).join("")}</section>` : `<p class="empty">Nenhum gasto neste período.</p>`}
+      ${hist.length ? `<section><h2>Histórico</h2><p class="sm mut">Tipo errado? Toque no gasto para corrigir.</p>${hist.slice(0, more ? 3000 : 20).map((e) => { const own = e.user === S.me && e.kind === "out"; return `<${own ? "button" : "div"} class="row" ${own ? `data-past="fix" data-name="${esc(e.name)}"` : ""}>${badge(e.cat)}<div><b>${esc(e.name)}</b><span class="sm mut">${shortYear(e.date)}${group ? `, ${e.user === S.me ? "você" : esc(person(e.user)?.name || "")}` : ""}</span></div><span class="num">${e.kind === "in" ? "+ " : ""}${brl(e.amount)}</span></${own ? "button" : "div"}>`; }).join("")}${hist.length > 20 && !more ? `<button class="btn wide" style="margin-top:12px" data-past="more">Ver os ${hist.length}</button>` : ""}</section>
+      <div class="acts"><button class="btn" data-print>${ico("file-pdf")}Salvar PDF</button></div>` : ""}`;
+  }
+  const shortDay2 = (s: string) => fmt(s, { day: "2-digit", month: "2-digit" });
+  const pseg = (k: string, cur: any, o: any[]) => `<div class="seg">${o.map(([v, t]) => `<button data-past="${k}" data-v="${v}" aria-pressed="${v === cur}">${esc(t)}</button>`).join("")}</div>`;
+
+  function typeSheet(name: string, done: (cat: string) => any) {
+    const d = $("#sheet"), all = [...KEYS, "pix", "taxas", "guardado"];
+    d.innerHTML = `<form><div class="hd" style="align-items:center;margin:0"><h2>${esc(name)}</h2><button type="button" class="ib" data-x aria-label="Fechar">${ico("x")}</button></div><p class="mut">Com o que foi? Vale para todos os lançamentos com esse nome.</p><div class="picks">${all.map((k) => `<button type="button" data-t="${k}">${badge(k)}${k === "guardado" ? "Não é gasto" : label(k)}</button>`).join("")}</div><p class="err" role="alert"></p></form>`;
+    $("[data-x]", d).onclick = () => d.close();
+    d.querySelectorAll("[data-t]").forEach((b: any) => (b.onclick = async () => { try { await done(b.dataset.t); d.close(); } catch (x: any) { $(".err", d).textContent = x.message; } }));
+    d.showModal();
+  }
+  async function pastAct(d: any, b: any) {
+    const y = scrollY, redraw = () => { render(); scrollTo(0, y); };
+    if (d.past === "per") { pper = d.v; pick = ""; more = false; redraw(); }
+    else if (d.past === "who") { pwho = Number(d.v); redraw(); }
+    else if (d.past === "go") { pref = pMove(pref, Number(d.n)); pick = ""; more = false; redraw(); }
+    else if (d.past === "bar") { pick = pick === d.n ? "" : d.n; redraw(); }
+    else if (d.past === "more") { more = true; redraw(); }
+    else if (d.past === "tick") { RV.off[d.k] = !RV.off[d.k]; redraw(); }
+    else if (d.past === "cancel") { RV = null; render(); scrollTo(0, 0); }
+    else if (d.past === "type") { const [kind, ...n] = d.k.split("|"), name = n.join("|"); typeSheet(name, (cat) => { for (const r of RV.rows) if (r.kind === kind && r.name === name) { r.cat = cat; r.known = true; } RV.rules[name] = cat; redraw(); }); }
+    else if (d.past === "fix") typeSheet(d.name, async (cat) => { await call("/past/cat", { name: d.name, cat }); P = await call("/past"); redraw(); toast("Tipo corrigido"); });
+    else if (d.past === "drop") { if (!d.sure) { d.sure = "1"; b.classList.add("neg"); toast("Toque de novo na lixeira para apagar esse extrato", "trash"); return; } try { await call("/past/remove", { stmt: Number(d.id) }); P = await call("/past"); pref = ""; render(); toast("Extrato apagado", "trash"); } catch (x: any) { toast(x.message, "warning-circle"); } }
+    else if (d.past === "save") {
+      const rows = RV.rows.filter((r: any) => !RV.off[r.kind + "|" + r.name]).map(({ date, name, cat, kind, amount, key }: any) => ({ date, name, cat, kind, amount, key }));
+      if (!rows.length) return toast("Marque pelo menos um lançamento", "warning-circle");
+      b.disabled = true;
+      try { const r = await call("/past/add", { name: RV.name, rows, rules: RV.rules }); RV = null; pref = ""; pper = "mes"; P = await call("/past"); render(); scrollTo(0, 0); toast(r.added ? `${r.added} lançamentos salvos${r.repeated ? `. ${r.repeated} já estavam no histórico` : ""}` : "Esse extrato já estava no histórico"); }
+      catch (x: any) { toast(x.message, "warning-circle"); b.disabled = false; }
+    }
+  }
+  const askPass = (name: string, msg: string) => new Promise<string | null>((ok) => {
+    const d = $("#sheet"); let v: string | null = null;
+    d.innerHTML = `<form><div class="hd" style="align-items:center;margin:0"><h2>PDF com senha</h2><button type="button" class="ib" data-x aria-label="Fechar">${ico("x")}</button></div><p class="mut">${esc(name)}: ${esc(msg)} Os bancos costumam usar os primeiros números do CPF. A senha só abre o arquivo neste aparelho.</p><label class="field"><span>Senha do PDF</span><input id="pw" type="text" autocomplete="off" autocapitalize="off" required></label><p class="err" role="alert"></p><button class="btn pri wide" type="submit">Abrir extrato</button></form>`;
+    $("[data-x]", d).onclick = () => d.close(); $("form", d).onsubmit = (e: any) => { e.preventDefault(); v = $("#pw", d).value; d.close(); };
+    d.addEventListener("close", () => ok(v), { once: true }); d.showModal();
+  });
+  async function readFiles(files: File[]) {
+    const w: any = window; if (!w.Extrato) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/extrato.js"; s.onload = ok; s.onerror = () => no(new Error("Sem conexão. Confira a internet e tente de novo.")); document.head.append(s); });
+    const rows: any[] = [];
+    for (const f of files) {
+      if (f.size > 25e6) throw new Error(`${f.name} é grande demais. Envie períodos menores.`);
+      const data = await f.arrayBuffer(); let pass: string | undefined;
+      for (;;) try { rows.push(...(await w.Extrato.read(data, f.name, pass))); break; } catch (x: any) { if (!x.locked) throw new Error(files.length > 1 ? `${f.name}: ${x.message}` : x.message); const p = await askPass(f.name, x.message); if (p === null) throw new Error("O PDF continua fechado. Envie de novo quando tiver a senha."); pass = p; }
+    }
+    for (const r of rows) if (r.kind === "out" && P.rules[r.name]) { r.cat = P.rules[r.name]; r.known = true; }
+    return rows;
+  }
+  function wirePast() {
+    if (!P) { call("/past").then((d) => { P = d; if (page === "extrato") render(); }).catch((x) => { $("main").innerHTML = `<p class="empty">${esc(x.message)}</p>`; }); return; }
+    const f = $("#pf"); if (!f) return;
+    f.onchange = async () => {
+      const files = [...f.files] as File[]; if (!files.length) return; const t = $(".up span"), e = $("#pe"); e.textContent = ""; t.textContent = "Lendo…"; f.disabled = true;
+      try { const rows = await readFiles(files); RV = { rows, name: files.map((x) => x.name).join(", ").slice(0, 80), off: {}, rules: {} }; render(); scrollTo(0, 0); }
+      catch (x: any) { e.textContent = x.message; t.textContent = "Enviar extrato"; f.disabled = false; f.value = ""; }
+    };
+  }
+
   // ── Menu, navegação e eventos ──
-  const PAGES: any = { inicio: ["Início", "house"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], lista: ["Lista de compras", "list-checks"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
+  const PAGES: any = { inicio: ["Início", "house"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], lista: ["Lista de compras", "list-checks"], extrato: ["Extrato passado", "clock-counter-clockwise"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
   const other = () => (page.startsWith("p") ? others().find((p: any) => "p" + p.id === page) : null);
   function shell() {
     $("#app").innerHTML = `<header>${mark}<h1></h1><button class="ib" id="mb" aria-label="Abrir menu">${ico("list")}</button></header><main></main><button class="btn pri" id="add">${ico("plus-circle")}Lançar</button>`;
@@ -470,14 +630,15 @@ export function client(CATS: any) {
     if (!S) return; if (!$("main")) shell();
     page = location.hash.slice(1); if (!PAGES[page] && !other()) page = "inicio";
     if (who && !person(who)) who = 0;
-    const links = [["inicio", ...PAGES.inicio], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["lista", "gastos", "orcamento", "dicas", "relatorios", "conta"].map((k) => [k, ...PAGES[k]])];
+    const links = [["inicio", ...PAGES.inicio], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["lista", "gastos", "orcamento", "dicas", "relatorios", "extrato", "conta"].map((k) => [k, ...PAGES[k]])];
     const title = links.find((l) => l[0] === page)![1];
     $("h1").textContent = title; document.title = title + " | Rubrum Finance";
     $("#menu").innerHTML = `<div class="logo">${mark}${word}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><div class="seg" role="group" aria-label="Aparência"><button data-theme-set="light" aria-pressed="${light()}">${ico("sun")}Claro</button><button data-theme-set="dark" aria-pressed="${!light()}">${ico("moon")}Escuro</button></div><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
-    const views: any = { inicio, painel: () => panel(me()), gastos, lista, orcamento, dicas, relatorios, conta };
+    const views: any = { inicio, painel: () => panel(me()), gastos, lista, extrato: extratoPage, orcamento, dicas, relatorios, conta };
     $("main").innerHTML = other() ? panel(other()) : views[page]();
-    $("#add").style.display = page === "conta" || page === "lista" ? "none" : "";
+    $("#add").style.display = ["conta", "lista", "extrato"].includes(page) ? "none" : "";
     if (page === "lista") wireList();
+    if (page === "extrato") wirePast();
     if (page === "gastos") $("#q").oninput = (e: any) => { query = e.target.value; $("#gl").innerHTML = gastosBody(); };
     if (page === "conta") {
       onForm($("#fn"), async (v) => { await call("/me", v); toast("Nome salvo"); await load(); });
@@ -499,6 +660,7 @@ export function client(CATS: any) {
     else if (d.edit) sheet(S.tx.find((t: any) => t.id === Number(d.edit)));
     else if (d.new) sheet({ kind: d.new });
     else if ("pick" in d && b.closest("main")) sheet({ cat: d.pick });
+    else if (d.past) pastAct(d, b);
     else if (d.bud) budgetSheet(d.bud);
     else if ("fix" in d) fixSheet();
     else if ("sum" in d) { try { await call("/me", { shares: true }); toast("Seu saldo entrou na soma"); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } }
@@ -507,7 +669,7 @@ export function client(CATS: any) {
     else if ("leave" in d) { if (!d.sure) { d.sure = "1"; b.textContent = "Toque de novo para sair do grupo"; } else { try { await call("/leave", {}); toast("Você saiu do grupo"); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } } }
     else if ("out" in d) { await call("/logout", {}).catch(() => {}); es?.close(); S = null; location.hash = ""; auth(); }
   });
-  addEventListener("hashchange", () => { ref = today(); pick = ""; render(); scrollTo(0, 0); });
+  addEventListener("hashchange", () => { RV = null; more = false; if (location.hash === "#extrato") P = null; ref = today(); pick = ""; render(); scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S) { load().catch(() => {}); if (es?.readyState === 2) listen(); } });
 
   // Quem ainda não escolheu acompanha a aparência do celular
@@ -518,6 +680,7 @@ export function client(CATS: any) {
     const n = ++asked, d = await call("/state"); if (n !== asked) return; S = d; for (const i of S.items) Object.assign(i, pend[i.id]);
     // Não redesenha por cima de quem está digitando na conta ou na busca
     const el: any = document.activeElement;
+    if (page === "extrato" && $("main")) { if (!RV) { P = await call("/past").catch(() => P); if (page === "extrato" && !RV) render(); } return; }
     if (page === "lista" && $("#lb")) { if (el?.closest?.("#lb input")) stale = true; else drawList(); }
     else if (el?.id === "q") $("#gl").innerHTML = gastosBody(); else if (!(page === "conta" && el?.closest?.("main form input") && $("main"))) render();
   }

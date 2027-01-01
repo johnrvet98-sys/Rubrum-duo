@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
 import { client } from "./client";
+import { agente } from "./agente";
+import { extrato } from "./extrato";
 
 // ───────── Com o que foi gasto: nome e imagem em public/icones (os oito primeiros ficam na tela inicial) ─────────
 const CATS: Record<string, [string, string]> = {
@@ -8,6 +10,8 @@ const CATS: Record<string, [string, string]> = {
   restaurante: ["Comer fora", "restaurante"], casa: ["Casa e contas", "casa"], saude: ["Saúde", "saude"],
   compras: ["Compras on-line", "compras"], lazer: ["Lazer", "lazer"], beleza: ["Cabelo e Barba", "beleza"],
 };
+// Tipos que só existem no extrato do banco
+const PAST_ONLY = ["pix", "taxas", "fatura", "guardado", "renda"];
 const MAX_PEOPLE = 6;
 
 // ───────── Banco ─────────
@@ -22,11 +26,14 @@ CREATE TABLE IF NOT EXISTS budgets(user INTEGER NOT NULL REFERENCES users(id), c
 CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, house INTEGER NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 1, price INTEGER, done INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS prices(id INTEGER PRIMARY KEY, house INTEGER NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, qty INTEGER NOT NULL, price INTEGER, date TEXT NOT NULL, tx INTEGER);
 CREATE INDEX IF NOT EXISTS prices_house ON prices(house); CREATE INDEX IF NOT EXISTS prices_tx ON prices(tx);
+CREATE TABLE IF NOT EXISTS stmts(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS past(id INTEGER PRIMARY KEY, stmt INTEGER NOT NULL, user INTEGER NOT NULL, date TEXT NOT NULL, name TEXT NOT NULL, cat TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, key TEXT NOT NULL, UNIQUE(user, key));
+CREATE TABLE IF NOT EXISTS rules(user INTEGER NOT NULL, name TEXT NOT NULL, cat TEXT NOT NULL, PRIMARY KEY(user, name));
 CREATE TABLE IF NOT EXISTS receipts(tx INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS tx_user_date ON tx(user, date);`);
 // Gastos de tipos que saíram do app passam para Aleatório, com o mesmo nome e valor
 const kept = Object.keys(CATS).map((k) => `'${k}'`).join();
-db.exec(`UPDATE tx SET cat='outros' WHERE kind='out' AND cat NOT IN (${kept}); DELETE FROM budgets WHERE cat NOT IN (${kept});`);
+db.exec(`UPDATE tx SET cat='outros' WHERE kind='out' AND cat NOT IN (${kept}); DELETE FROM budgets WHERE cat NOT IN (${kept}); UPDATE past SET cat='outros' WHERE cat NOT IN (${kept},${PAST_ONLY.map((k) => `'${k}'`).join()});`);
 const one = (q: string, ...a: any[]) => db.query(q).get(...a) as any;
 const all = (q: string, ...a: any[]) => db.query(q).all(...a) as any[];
 const run = (q: string, ...a: any[]) => db.query(q).run(...a);
@@ -96,7 +103,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
   const big = path.startsWith("/receipt/");
   let b: any = {};
   if (post && !big) {
-    if (Number(req.headers.get("content-length") || 1e9) > 20000) throw new Fail("Pedido grande demais.", 413);
+    if (Number(req.headers.get("content-length") || 1e9) > (path === "/past/add" ? 3e6 : 20000)) throw new Fail("Pedido grande demais.", 413);
     if (!req.headers.get("content-type")?.startsWith("application/json")) throw new Fail("Pedido inválido.", 415);
     b = await req.json().catch(() => null);
     if (!b || typeof b !== "object") throw new Fail("Pedido inválido.");
@@ -139,6 +146,8 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     const tx = ms.flatMap((m) => all(`SELECT ${cols} FROM tx WHERE user=? AND (kind='out' OR ?)`, m.id, m.id === u.id || m.show_income ? 1 : 0));
     tx.sort((a, c) => (a.date < c.date ? 1 : a.date > c.date ? -1 : c.created - a.created));
     return json({
+      // Meses anteriores vindos dos extratos, somados por tipo: é daí que o agente tira o costume de cada um
+      hist: ms.flatMap((m) => all("SELECT user, substr(date,1,7) AS m, cat, kind, sum(amount) AS total, sum(CASE WHEN name='Salário' THEN amount ELSE 0 END) AS sal FROM past WHERE user=? AND date>=date('now','-5 months') AND cat NOT IN ('fatura','guardado') AND (kind='out' OR ?) GROUP BY m, cat, kind", m.id, m.id === u.id || m.show_income ? 1 : 0)),
       me: u.id, email: u.email, people: ms.map((m) => ({ id: m.id, name: m.name, shares: !!m.show_income })),
       code: ms.length < MAX_PEOPLE ? one("SELECT code FROM houses WHERE id=?", u.house).code : null,
       budgets: Object.fromEntries(all("SELECT cat, amount FROM budgets WHERE user=?", u.id).map((x) => [x.cat, x.amount])), tx,
@@ -220,6 +229,40 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     if (!r) throw new Fail("Essa compra não tem cupom.", 404);
     return new Response(r.data, { headers: { "content-type": r.mime, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
   }
+  // ── Extrato passado: histórico do banco, separado dos gastos lançados no app ──
+  if (path === "/past") {
+    const ms = members(u.house);
+    return json({
+      entries: ms.flatMap((m) => all("SELECT id, user, stmt, date, name, cat, kind, amount FROM past WHERE user=? AND ((kind='out' AND cat NOT IN ('guardado','fatura')) OR ?) ORDER BY date DESC, id", m.id, m.id === u.id || m.show_income ? 1 : 0)),
+      files: all("SELECT s.id, s.name, count(p.id) AS n, min(p.date) AS a, max(p.date) AS z FROM stmts s JOIN past p ON p.stmt=s.id WHERE s.user=? GROUP BY s.id ORDER BY z DESC", u.id),
+      rules: Object.fromEntries(all("SELECT name, cat FROM rules WHERE user=?", u.id).map((r) => [r.name, r.cat])),
+    });
+  }
+  const pastCat = (c: any) => { if (!Object.hasOwn(CATS, c) && !PAST_ONLY.includes(c)) throw new Fail("Escolha um tipo da lista."); return c as string; };
+  if (path === "/past/add" && post) {
+    if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 8000) throw new Fail("Não há lançamentos para salvar.");
+    const added = db.transaction(() => {
+      const id = Number(run("INSERT INTO stmts(user,name,created) VALUES(?,?,?)", u.id, text(b.name, 80, "Arquivo sem nome."), Date.now()).lastInsertRowid); let n = 0;
+      for (const r of b.rows) {
+        const amount = Number(r.amount); if (!Number.isInteger(amount) || amount < 1 || amount > 1e10) throw new Fail("Um dos valores do extrato está errado.");
+        n += run("INSERT OR IGNORE INTO past(stmt,user,date,name,cat,kind,amount,key) VALUES(?,?,?,?,?,?,?,?)", id, u.id, goodDate(r.date), text(r.name, 60, "Lançamento sem nome."), pastCat(r.cat), r.kind === "in" ? "in" : "out", amount, text(r.key, 120, "Lançamento sem chave.")).changes;
+      }
+      if (!n) run("DELETE FROM stmts WHERE id=?", id);
+      for (const [name, cat] of Object.entries(b.rules || {}).slice(0, 500)) run("INSERT INTO rules VALUES(?,?,?) ON CONFLICT(user, name) DO UPDATE SET cat=excluded.cat", u.id, text(name, 60, "Nome vazio."), pastCat(cat));
+      return n;
+    })();
+    announce(u); return json({ added, repeated: b.rows.length - added });
+  }
+  if (path === "/past/cat" && post) {
+    const name = text(b.name, 60, "Nome vazio."), cat = pastCat(b.cat);
+    run("UPDATE past SET cat=? WHERE user=? AND name=? AND kind='out'", cat, u.id, name);
+    run("INSERT INTO rules VALUES(?,?,?) ON CONFLICT(user, name) DO UPDATE SET cat=excluded.cat", u.id, name, cat);
+    announce(u); return json({ ok: true });
+  }
+  if (path === "/past/remove" && post) {
+    run("DELETE FROM past WHERE stmt=? AND user=?", Number(b.stmt), u.id); run("DELETE FROM stmts WHERE id=? AND user=?", Number(b.stmt), u.id);
+    announce(u); return json({ ok: true });
+  }
   if (path === "/budget" && post) {
     const amount = Number(b.amount);
     if (!Object.hasOwn(CATS, b.cat) || !Number.isInteger(amount) || amount < 0 || amount > 1e10) throw new Fail("Confira o valor.");
@@ -286,9 +329,10 @@ const THEME = `window.setTheme = (v) => {
 }; setTheme();`;
 const HTML = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Rubrum Finance</title><meta name="description" content="Os gastos de vocês, no mesmo lugar e na hora."><meta name="robots" content="noindex"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Rubrum Finance"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-180.png"><link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="stylesheet" href="${CDN}@phosphor-icons/web@2.1.1/src/duotone/style.css"><link rel="stylesheet" href="${CDN}@fontsource-variable/red-hat-display@6.0.1/index.css"><link rel="stylesheet" href="${CDN}@fontsource-variable/red-hat-text@6.0.1/index.css"><link rel="stylesheet" href="/app.css"><script src="/tema.js"></script></head><body><div id="app"></div><dialog id="menu" aria-label="Menu"></dialog><dialog id="sheet" aria-label="Lançamento"></dialog><div id="toast" role="status"></div><script src="/app.js"></script></body></html>`;
-const JS = `(${client})(${JSON.stringify(CATS)})`;
+const JS = `(${client})(${JSON.stringify(CATS)},${agente})`;
 const MANIFEST = JSON.stringify({ name: "Rubrum Finance", short_name: "Rubrum Finance", lang: "pt-BR", start_url: "/", display: "standalone", background_color: "#050505", theme_color: "#050505", icons: [{ src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] });
-const FILES: Record<string, [any, string]> = { "/": [HTML, "text/html"], "/app.css": [await Bun.file(import.meta.dir + "/style.css").text(), "text/css"], "/tema.js": [THEME, "text/javascript"], "/app.js": [JS, "text/javascript"], "/manifest.json": [MANIFEST, "application/manifest+json"], };
+const FILES: Record<string, [any, string]> = { "/": [HTML, "text/html"], "/app.css": [await Bun.file(import.meta.dir + "/style.css").text(), "text/css"], "/tema.js": [THEME, "text/javascript"], "/extrato.js": [`(${extrato})()`, "text/javascript"], "/app.js": [JS, "text/javascript"], "/manifest.json": [MANIFEST, "application/manifest+json"], };
+for (const f of ["/pdf/pdf.min.mjs", "/pdf/pdf.worker.min.mjs"]) FILES[f] = [await Bun.file(import.meta.dir + "/public" + f).text(), "text/javascript"];
 for (const f of ["/icon-180.png", "/icon-512.png", "/logo.webp"]) FILES[f] = [await Bun.file(import.meta.dir + "/public" + f).bytes(), f.endsWith("png") ? "image/png" : "image/webp"];
 for (const [, k] of Object.values(CATS)) for (const f of [`/icones/${k}.webp`, `/icones/escuro/${k}.webp`]) FILES[f] = [await Bun.file(`${import.meta.dir}/public${f}`).bytes(), "image/webp"];
 const SAFE = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "strict-transport-security": "max-age=31536000", "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
