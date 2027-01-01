@@ -1,5 +1,5 @@
 // Aplicativo que roda no navegador. O servidor envia esta função como texto, então ela não pode usar nada de fora.
-export function client(CATS: any, RUST: string, BONE: string) {
+export function client(CATS: any) {
   const $ = (s: string, r: any = document) => r.querySelector(s);
   const esc = (s: any) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const ico = (n: string) => `<i class="ph-duotone ph-${n}" aria-hidden="true"></i>`;
@@ -12,9 +12,9 @@ export function client(CATS: any, RUST: string, BONE: string) {
   const fmt = (s: string, o: any) => day(s).toLocaleDateString("pt-BR", o);
   const sum = (l: any[]) => l.reduce((a, t) => a + t.amount, 0);
   const pct = (a: number, b: number) => Math.round((a / b) * 100);
-  const mark = `<svg class="mk" viewBox="0 0 300 300" role="img" aria-label="Rubrum"><path fill="#b04830" d="${RUST}"/><path fill="#e6ddd0" d="${BONE}"/></svg>`;
+  const mark = `<img class="mk" src="/logo.webp" alt="Rubrum Finance" width="480" height="480">`;
   const R = (x: number) => `M${x} 2h15.5a5 5 0 0 1 0 10H${x + 2}v12M${x + 10} 12l11 11`, U = (x: number) => `M${x} 0v14a8 8 0 0 0 8 8h4a8 8 0 0 0 8-8V0`;
-  const word = `<svg viewBox="-2 -1 226 27" aria-hidden="true"><path fill="none" style="stroke:var(--ink)" stroke-width="4" d="${R(0)}${U(40)}M82 2h15a5 5 0 0 1 0 10a5 5 0 0 1 0 10h-15zM82 12h15${R(122)}${U(162)}M202 24V4l9 10l9-10v20"/></svg>`;
+  const word = `<svg class="wd" viewBox="-2 -1 228 56" aria-hidden="true"><path fill="none" style="stroke:var(--ink)" stroke-width="4" d="${R(0)}${U(40)}M82 2h15a5 5 0 0 1 0 10a5 5 0 0 1 0 10h-15zM82 12h15${R(122)}${U(162)}M202 24V4l9 10l9-10v20"/><path fill="none" style="stroke:var(--ink)" stroke-width="2.3" d="M38 53V43.2h8M38 48.2h7M62 42v11M78 53V44l8.5 8.2V42M102 53l5-10l5 10M104 50h6M127.5 53V44l8.5 8.2V42M161 44.8a5 4.7 0 1 0 0 5.6M185 43.2h-7.5v8.7h7.5M177.5 47.5h6.5"/></svg>`;
   const KEYS = Object.keys(CATS), MAIN = KEYS.slice(0, 8);
   // Tema: o aro dos símbolos é azul no claro e vermelho no escuro
   const light = () => document.documentElement.dataset.theme === "light";
@@ -117,8 +117,8 @@ export function client(CATS: any, RUST: string, BONE: string) {
   };
   // Aba de um lançamento: símbolo no canto, nome e valor debitado
   function tab(t: any, right: string) {
-    const own = t.user === S.me, inc = t.kind === "in", tag = own ? "button" : "div";
-    return `<${tag} class="tab c${idx(t.user)}" ${own ? `data-edit="${t.id}"` : ""}>${badge(t.cat)}<span class="who">${esc(right)}</span><b>${esc(t.descr)}</b><span class="num ${inc ? "in" : ""}">${inc ? "+" : "−"} ${brl(t.amount)}</span></${tag}>`;
+    const own = t.user === S.me, inc = t.kind === "in", tag = own || t.buy ? "button" : "div";
+    return `<${tag} class="tab c${idx(t.user)}" ${t.buy ? `data-buy="${t.id}"` : own ? `data-edit="${t.id}"` : ""}>${badge(t.cat)}<span class="who">${esc(right)}</span><b>${esc(t.descr)}</b><span class="num ${inc ? "in" : ""}">${inc ? "+" : "−"} ${brl(t.amount)}</span></${tag}>`;
   }
   const shortDay = (d: string) => (d === today() ? "Hoje" : d === plus(today(), -1) ? "Ontem" : fmt(d, { day: "numeric", month: "short" }).replace(/\.| de/g, ""));
   const tabs = (l: any[], right: (t: any) => string) => `<div class="tabs">${l.map((t) => tab(t, right(t))).join("")}</div>`;
@@ -340,8 +340,127 @@ export function client(CATS: any, RUST: string, BONE: string) {
     d.showModal(); $(".amt", d).focus();
   }
 
+  // ── Lista de compras ──
+  const STARTERS = ["Arroz", "Feijão", "Leite", "Café", "Ovos", "Açúcar", "Óleo", "Macarrão", "Frango", "Banana", "Papel higiênico", "Detergente"];
+  let stale = false, drawn = ""; const pend: any = {}, timers: any = {};
+  const known = (key: string) => S.products.find((p: any) => p.key === key);
+  const inCart = () => S.items.filter((i: any) => i.price || i.done);
+  const cartTotal = () => S.items.reduce((a: number, i: any) => a + (i.price || 0) * i.qty, 0);
+  // Compara com o último preço pago pelo mesmo produto
+  function compare(i: any) {
+    const last = known(i.key)?.price; if (!last) return "";
+    if (!i.price) return `Última compra: ${brl(last)}`;
+    const d = i.price - last;
+    return d ? `<span class="${d > 0 ? "neg" : "pos"}">${ico(d > 0 ? "trend-up" : "trend-down")}Está ${brl(Math.abs(d))} mais ${d > 0 ? "caro" : "barato"} que na última compra</span>` : "Mesmo preço da última compra";
+  }
+  const sub = (i: any) => (i.price && i.qty > 1 ? `= ${brl(i.price * i.qty)}` : "");
+  const itemRow = (i: any) => `<li class="it ${i.done ? "ok" : ""}" data-it="${i.id}"><button class="ck" data-ck aria-pressed="${!!i.done}" aria-label="Peguei ${esc(i.name)}">${ico(i.done ? "check-circle" : "circle")}</button>
+    <div class="nm"><b>${esc(i.name)}</b><span class="sm mut cmp">${compare(i)}</span></div>
+    <input class="pr" inputmode="numeric" autocomplete="off" placeholder="${brl(0)}" aria-label="Valor de ${esc(i.name)}" value="${i.price ? brl(i.price) : ""}">
+    <div class="qt"><button data-q="-1" aria-label="Diminuir quantidade" ${i.qty < 2 ? "disabled" : ""}>${ico("minus")}</button><span class="num">${i.qty}</span><button data-q="1" aria-label="Aumentar quantidade">${ico("plus")}</button><span class="sm mut sb">${sub(i)}</span></div>
+    <button class="ib rm" data-rm aria-label="Tirar ${esc(i.name)} da lista">${ico("trash")}</button></li>`;
+  function suggest() {
+    const q = plain($("#np")?.value || ""), on = new Set(S.items.map((i: any) => i.key)), mine = S.products.map((p: any) => p.name);
+    const all = [...mine, ...(mine.length < 12 ? STARTERS.filter((s) => !known(plain(s))) : [])].filter((n) => !on.has(plain(n)) && (!q || plain(n).includes(q)));
+    return all.length ? `<p class="sm mut">${mine.length ? "Toque para colocar na lista" : "Sugestões para começar"}</p><div class="chips">${all.slice(0, q ? 12 : 24).map((n) => `<button type="button" data-np="${esc(n)}">${ico("plus")}${esc(n)}</button>`).join("")}</div>` : "";
+  }
+  const foot = () => { const c = S.items.filter((i: any) => i.done).length; return `<div><span class="sm mut">${c} de ${S.items.length} no carrinho</span><span class="num">${brl(cartTotal())}</span></div><button class="btn pri" data-fin ${inCart().length ? "" : "disabled"}>Finalizar compra</button>`; };
+  const lista = () => `<section style="display:grid;gap:14px"><form id="nf"><div class="addp"><input id="np" maxlength="50" autocomplete="off" enterkeyhint="done" placeholder="Nome do produto" aria-label="Nome do produto"><button class="btn pri" type="submit" aria-label="Colocar na lista">${ico("plus")}</button></div><p class="err" role="alert"></p></form><div id="sg"></div></section><section id="lb"></section><div id="ft"></div>`;
+  // Quem já foi pego desce para o fim
+  const listHtml = () => { const l = [...S.items].sort((a: any, b: any) => a.done - b.done || a.id - b.id); return l.length ? `<ul class="list">${l.map(itemRow).join("")}</ul>` : `<p class="empty">A lista está vazia. Escreva um produto ou toque em uma sugestão.</p>`; };
+  function drawList() {
+    stale = false; $("#sg").innerHTML = suggest();
+    $("#ft").innerHTML = S.items.length ? foot() : ""; $("#ft").hidden = !S.items.length;
+    // Sem mudança, não mexe na tela: evita perder o toque de quem está marcando
+    const html = listHtml(); if (html === drawn && $("#lb").firstChild) return;
+    $("#lb").innerHTML = drawn = html;
+    document.querySelectorAll("#lb .pr").forEach((el: any) => { const id = Number(el.closest("li").dataset.it); onMoney(el, (v) => { const i = setItem(id, { price: v || null }); const li = el.closest("li"); $(".cmp", li).innerHTML = compare(i); $(".sb", li).textContent = sub(i); $("#ft").innerHTML = foot(); drawn = listHtml(); }); el.onfocus = () => { if (el.value) setTimeout(() => el.select()); }; });
+  }
+  // Mostra na hora e envia logo depois, juntando toques seguidos
+  function setItem(id: number, patch: any) {
+    const i = S.items.find((x: any) => x.id === id); if (!i) return null;
+    Object.assign(i, patch); pend[id] = { ...pend[id], ...patch };
+    clearTimeout(timers[id]); timers[id] = setTimeout(() => sendItem(id).catch((x) => toast(x.message, "warning-circle")), 450);
+    return i;
+  }
+  async function sendItem(id: number) {
+    clearTimeout(timers[id]); const p = pend[id]; if (!p) return;
+    try { await call("/list/set", { id, ...p }); } finally { if (pend[id] === p) delete pend[id]; }
+  }
+  function wireList() {
+    drawList();
+    const add = async (name: string) => { await call("/list/add", { name }); await load(); };
+    onForm($("#nf"), async () => { const el = $("#np"), v = el.value.trim(); if (!v) throw new Error("Escreva o nome do produto."); await add(v); el.value = ""; $("#sg").innerHTML = suggest(); el.focus(); });
+    $("#np").oninput = () => { $("#sg").innerHTML = suggest(); $("#nf .err").textContent = ""; };
+    $("#sg").onclick = async (e: any) => { const b = e.target.closest("[data-np]"); if (!b) return; b.disabled = true; $("#np").value = ""; try { await add(b.dataset.np); } catch (x: any) { toast(x.message, "warning-circle"); } };
+    $("#lb").onclick = async (e: any) => {
+      const b = e.target.closest("button"); if (!b) return; const id = Number(b.closest("li").dataset.it), i = S.items.find((x: any) => x.id === id), d = b.dataset;
+      if ("ck" in d) { setItem(id, { done: i.done ? 0 : 1 }); drawList(); }
+      else if (d.q) { setItem(id, { qty: Math.max(1, Math.min(99, i.qty + Number(d.q))) }); drawList(); }
+      else { try { clearTimeout(timers[id]); delete pend[id]; await call("/list/remove", { id }); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } }
+    };
+    $("#lb").onfocusout = () => setTimeout(() => { if (stale && page === "lista" && !document.activeElement?.closest("#lb input")) drawList(); }, 120);
+    $("#ft").onclick = (e: any) => { if (e.target.closest("[data-fin]")) finishSheet(); };
+  }
+  // Diminui a foto antes de enviar; PDF vai como está
+  async function packFile(f: File): Promise<Blob> {
+    if (f.type === "application/pdf") { if (f.size > 7.5e6) throw new Error("Esse PDF é grande demais. Use um de até 7 MB."); return f; }
+    const url = URL.createObjectURL(f), img = new Image();
+    try {
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("Não consegui abrir essa imagem. Tente outra foto ou um PDF.")); img.src = url; });
+      const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Não consegui preparar essa foto."))), "image/jpeg", 0.82));
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function sendReceipt(id: number, blob: Blob) {
+    const r = await fetch("/api/receipt/" + id, { method: "POST", headers: { "content-type": blob.type }, body: blob });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "O cupom não foi enviado.");
+  }
+  const fileBox = (t: string) => `<label class="note file">${ico("camera")}<div><b>${t}</b><p class="sm mut">Foto ou PDF</p></div><input type="file" accept="image/*,application/pdf"></label>`;
+  function finishSheet() {
+    const d = $("#sheet"), got = inCart(), none = got.filter((i: any) => !i.price).length, stay = S.items.length - got.length; let total = cartTotal(), file: Blob | null = null;
+    d.innerHTML = `<form><div class="hd" style="align-items:center;margin:0"><h2>Finalizar compra</h2><button type="button" class="ib" data-x aria-label="Fechar">${ico("x")}</button></div>
+      <div class="slip"><span class="pk">${badge("mercado")}</span><div class="ttl"><b>Mercado</b><span class="sm mut">${got.length} ${got.length > 1 ? "produtos" : "produto"}</span></div>${money(total, "Total pago")}<p class="sm mut">Se o cupom deu outro valor, corrija aqui.</p>
+      ${none ? `<p class="sm neg">${none} ${none > 1 ? "produtos estão sem valor e não entraram" : "produto está sem valor e não entrou"} na soma.</p>` : ""}${stay ? `<p class="sm mut">${stay} ${stay > 1 ? "produtos que você não pegou continuam" : "produto que você não pegou continua"} na lista.</p>` : ""}
+      <label class="field"><span>Data</span><input type="date" name="date" required value="${today()}"></label></div>
+      ${fileBox("Anexar cupom fiscal")}<p class="err" role="alert"></p><button class="btn pri wide" type="submit">Salvar sem cupom</button></form>`;
+    onMoney($(".amt", d), (v) => (total = v)); $("[data-x]", d).onclick = () => d.close();
+    const go = $("[type=submit]", d);
+    $("[type=file]", d).onchange = async (e: any) => {
+      const f = e.target.files[0]; if (!f) return; $(".err", d).textContent = ""; go.disabled = true;
+      try { file = await packFile(f); $(".file b", d).textContent = "Cupom anexado"; $(".file p", d).textContent = f.name; go.textContent = "Salvar com cupom"; }
+      catch (x: any) { file = null; $(".err", d).textContent = x.message; go.textContent = "Salvar sem cupom"; }
+      go.disabled = false;
+    };
+    onForm($("form", d), async (v) => {
+      if (!total) throw new Error("Digite o total da compra.");
+      await Promise.all(Object.keys(pend).map((k) => sendItem(Number(k))));
+      const { id } = await call("/list/finish", { total, date: v.date }); d.close();
+      let ok = true; if (file) try { await sendReceipt(id, file); } catch { ok = false; }
+      toast(ok ? `${brl(total)} debitados: Mercado` : "Compra salva, mas o cupom não foi. Abra a compra em Gastos para anexar.", ok ? "check-circle" : "warning-circle");
+      await load();
+    });
+    d.showModal();
+  }
+  // Compra já feita: produtos, cupom e edição
+  async function buySheet(id: number) {
+    const t = S.tx.find((x: any) => x.id === id), d = $("#sheet"); let items: any[];
+    try { items = (await call("/buy/" + id)).items; } catch (x: any) { return toast(x.message, "warning-circle"); }
+    const own = t.user === S.me;
+    d.innerHTML = `<form><div class="hd" style="align-items:center;margin:0"><h2>${esc(t.descr)}</h2><button type="button" class="ib" data-x aria-label="Fechar">${ico("x")}</button></div>
+      <div class="slip"><span class="pk">${badge(t.cat)}</span><div class="ttl"><b class="num" style="font-size:22px">${brl(t.amount)}</b><span class="sm mut">${shortDay(t.date)}</span></div><div>${items.map((i) => `<div class="ln"><span>${i.qty > 1 ? i.qty + " × " : ""}${esc(i.name)}</span><span class="num">${i.price ? brl(i.price * i.qty) : "sem valor"}</span></div>`).join("")}</div></div>
+      ${t.receipt ? `<a class="note" href="/api/receipt/${id}" target="_blank" rel="noopener">${ico("receipt")}<div><b>Ver cupom fiscal</b></div>${ico("caret-right")}</a>` : ""}${own ? fileBox(t.receipt ? "Trocar cupom fiscal" : "Anexar cupom fiscal") : ""}<p class="err" role="alert"></p>${own ? `<button type="button" class="btn wide" data-ed>Editar lançamento</button>` : ""}</form>`;
+    $("[data-x]", d).onclick = () => d.close();
+    if (own) {
+      $("[data-ed]", d).onclick = () => { d.close(); sheet(t); };
+      $("[type=file]", d).onchange = async (e: any) => { const f = e.target.files[0]; if (!f) return; try { await sendReceipt(id, await packFile(f)); d.close(); toast("Cupom anexado"); await load(); } catch (x: any) { $(".err", d).textContent = x.message; } };
+    }
+    if (!d.open) d.showModal();
+  }
+
   // ── Menu, navegação e eventos ──
-  const PAGES: any = { inicio: ["Início", "house"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
+  const PAGES: any = { inicio: ["Início", "house"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], lista: ["Lista de compras", "list-checks"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
   const other = () => (page.startsWith("p") ? others().find((p: any) => "p" + p.id === page) : null);
   function shell() {
     $("#app").innerHTML = `<header>${mark}<h1></h1><button class="ib" id="mb" aria-label="Abrir menu">${ico("list")}</button></header><main></main><button class="btn pri" id="add">${ico("plus-circle")}Lançar</button>`;
@@ -351,13 +470,14 @@ export function client(CATS: any, RUST: string, BONE: string) {
     if (!S) return; if (!$("main")) shell();
     page = location.hash.slice(1); if (!PAGES[page] && !other()) page = "inicio";
     if (who && !person(who)) who = 0;
-    const links = [["inicio", ...PAGES.inicio], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["gastos", "orcamento", "dicas", "relatorios", "conta"].map((k) => [k, ...PAGES[k]])];
+    const links = [["inicio", ...PAGES.inicio], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["lista", "gastos", "orcamento", "dicas", "relatorios", "conta"].map((k) => [k, ...PAGES[k]])];
     const title = links.find((l) => l[0] === page)![1];
-    $("h1").textContent = title; document.title = title + " | Rubrum Duo";
-    $("#menu").innerHTML = `<div class="logo">${mark}${word.replace("<svg", '<svg style="width:130px"')}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><div class="seg" role="group" aria-label="Aparência"><button data-theme-set="light" aria-pressed="${light()}">${ico("sun")}Claro</button><button data-theme-set="dark" aria-pressed="${!light()}">${ico("moon")}Escuro</button></div><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
-    const views: any = { inicio, painel: () => panel(me()), gastos, orcamento, dicas, relatorios, conta };
+    $("h1").textContent = title; document.title = title + " | Rubrum Finance";
+    $("#menu").innerHTML = `<div class="logo">${mark}${word}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><div class="seg" role="group" aria-label="Aparência"><button data-theme-set="light" aria-pressed="${light()}">${ico("sun")}Claro</button><button data-theme-set="dark" aria-pressed="${!light()}">${ico("moon")}Escuro</button></div><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
+    const views: any = { inicio, painel: () => panel(me()), gastos, lista, orcamento, dicas, relatorios, conta };
     $("main").innerHTML = other() ? panel(other()) : views[page]();
-    $("#add").style.display = page === "conta" ? "none" : "";
+    $("#add").style.display = page === "conta" || page === "lista" ? "none" : "";
+    if (page === "lista") wireList();
     if (page === "gastos") $("#q").oninput = (e: any) => { query = e.target.value; $("#gl").innerHTML = gastosBody(); };
     if (page === "conta") {
       onForm($("#fn"), async (v) => { await call("/me", v); toast("Nome salvo"); await load(); });
@@ -375,13 +495,14 @@ export function client(CATS: any, RUST: string, BONE: string) {
     else if (d.who) { who = Number(d.who); render(); } else if (d.rep) { rep = d.rep; ref = today(); pick = ""; render(); }
     else if (d.day) { pick = pick === d.day ? "" : d.day; render(); }
     else if (d.all) { who = Number(d.all); query = ""; location.hash = "gastos"; }
+    else if (d.buy) buySheet(Number(d.buy));
     else if (d.edit) sheet(S.tx.find((t: any) => t.id === Number(d.edit)));
     else if (d.new) sheet({ kind: d.new });
     else if ("pick" in d && b.closest("main")) sheet({ cat: d.pick });
     else if (d.bud) budgetSheet(d.bud);
     else if ("fix" in d) fixSheet();
     else if ("sum" in d) { try { await call("/me", { shares: true }); toast("Seu saldo entrou na soma"); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } }
-    else if ("invite" in d) share(`Vamos acompanhar nossos gastos juntos no Rubrum Duo? Crie sua conta por aqui: ${location.origin}/?convite=${S.code}`);
+    else if ("invite" in d) share(`Vamos acompanhar nossos gastos juntos no Rubrum Finance? Crie sua conta por aqui: ${location.origin}/?convite=${S.code}`);
     else if ("share" in d) share(shareText()); else if ("print" in d) window.print();
     else if ("leave" in d) { if (!d.sure) { d.sure = "1"; b.textContent = "Toque de novo para sair do grupo"; } else { try { await call("/leave", {}); toast("Você saiu do grupo"); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } } }
     else if ("out" in d) { await call("/logout", {}).catch(() => {}); es?.close(); S = null; location.hash = ""; auth(); }
@@ -394,10 +515,11 @@ export function client(CATS: any, RUST: string, BONE: string) {
 
   let asked = 0;
   async function load() {
-    const n = ++asked, d = await call("/state"); if (n !== asked) return; S = d;
+    const n = ++asked, d = await call("/state"); if (n !== asked) return; S = d; for (const i of S.items) Object.assign(i, pend[i.id]);
     // Não redesenha por cima de quem está digitando na conta ou na busca
     const el: any = document.activeElement;
-    if (el?.id === "q") $("#gl").innerHTML = gastosBody(); else if (!(page === "conta" && el?.closest?.("main form input") && $("main"))) render();
+    if (page === "lista" && $("#lb")) { if (el?.closest?.("#lb input")) stale = true; else drawList(); }
+    else if (el?.id === "q") $("#gl").innerHTML = gastosBody(); else if (!(page === "conta" && el?.closest?.("main form input") && $("main"))) render();
   }
   function listen() {
     es?.close(); es = new EventSource("/api/events");

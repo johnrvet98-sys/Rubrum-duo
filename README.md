@@ -1,4 +1,4 @@
-# Rubrum Duo
+# Rubrum Finance
 
 Gastos do grupo em tempo real: quanto cada um tem, quanto todos têm e com o que foi gasto.
 

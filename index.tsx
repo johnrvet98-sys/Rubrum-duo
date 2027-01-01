@@ -1,52 +1,5 @@
 import { Database } from "bun:sqlite";
-import { deflateSync } from "node:zlib";
-import { RUST, BONE } from "./marca";
 import { client } from "./client";
-
-// Desenha o ícone do celular em PNG a partir dos mesmos traços
-function iconPng(size: number) {
-  const k = 3, n = size * k, px = new Uint8Array(n * n * 3).fill(5);
-  const scale = (n * 0.72) / 300, off = n * 0.14;
-  const fill = (d: string, rgb: number[]) => {
-    const edges: number[][] = [];
-    for (const sub of d.split("Z").filter(Boolean)) {
-      const pts: number[][] = [];
-      for (const [, c, a] of sub.matchAll(/([MLC])([^MLC]*)/g)) {
-        const v = a.trim().split(/\s+/).map(Number);
-        if (c !== "C") for (let i = 0; i < v.length; i += 2) pts.push([v[i], v[i + 1]]);
-        else for (let i = 0; i < v.length; i += 6) {
-          const [x0, y0] = pts[pts.length - 1];
-          for (let s = 1; s <= 12; s++) {
-            const t = s / 12, u = 1 - t, b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
-            pts.push([b[0] * x0 + b[1] * v[i] + b[2] * v[i + 2] + b[3] * v[i + 4], b[0] * y0 + b[1] * v[i + 1] + b[2] * v[i + 3] + b[3] * v[i + 5]]);
-          }
-        }
-      }
-      pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; edges.push([p[0], p[1], q[0], q[1]].map((z) => z * scale + off)); });
-    }
-    for (let y = 0; y < n; y++) {
-      const xs: number[] = [], m = y + 0.5;
-      for (const [x1, y1, x2, y2] of edges) if (y1 <= m !== y2 <= m) xs.push(x1 + ((m - y1) / (y2 - y1)) * (x2 - x1));
-      xs.sort((a, b) => a - b);
-      for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.round(xs[i]); x < Math.round(xs[i + 1]); x++) px.set(rgb, (y * n + x) * 3);
-    }
-  };
-  fill(RUST, [176, 72, 48]); fill(BONE, [230, 221, 208]);
-  const raw = Buffer.alloc(size * (size * 3 + 1));
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) for (let c = 0; c < 3; c++) {
-    let s = 0;
-    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) s += px[((y * k + j) * n + x * k + i) * 3 + c];
-    raw[y * (size * 3 + 1) + 1 + x * 3 + c] = s / (k * k);
-  }
-  const chunk = (t: string, d: Buffer) => {
-    const body = Buffer.concat([Buffer.from(t), d]), len = Buffer.alloc(4), crc = Buffer.alloc(4);
-    len.writeUInt32BE(d.length); crc.writeUInt32BE(Bun.hash.crc32(body));
-    return Buffer.concat([len, body, crc]);
-  };
-  const h = Buffer.alloc(13); h.writeUInt32BE(size, 0); h.writeUInt32BE(size, 4); h[8] = 8; h[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", h), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-}
-const ICONS: Record<string, Buffer> = { "/icon-180.png": iconPng(180), "/icon-512.png": iconPng(512) };
 
 // ───────── Com o que foi gasto: nome e imagem em public/icones (os oito primeiros ficam na tela inicial) ─────────
 const CATS: Record<string, [string, string]> = {
@@ -66,6 +19,10 @@ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, house INTEGER NOT NULL 
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tx(id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, amount INTEGER NOT NULL, descr TEXT NOT NULL, cat TEXT NOT NULL, date TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS budgets(user INTEGER NOT NULL REFERENCES users(id), cat TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(user, cat));
+CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, house INTEGER NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 1, price INTEGER, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS prices(id INTEGER PRIMARY KEY, house INTEGER NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, qty INTEGER NOT NULL, price INTEGER, date TEXT NOT NULL, tx INTEGER);
+CREATE INDEX IF NOT EXISTS prices_house ON prices(house); CREATE INDEX IF NOT EXISTS prices_tx ON prices(tx);
+CREATE TABLE IF NOT EXISTS receipts(tx INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS tx_user_date ON tx(user, date);`);
 // Gastos de tipos que saíram do app passam para Aleatório, com o mesmo nome e valor
 const kept = Object.keys(CATS).map((k) => `'${k}'`).join();
@@ -80,6 +37,10 @@ const newHouse = () => Number(run("INSERT INTO houses(code) VALUES(?)", newCode(
 const members = (h: number) => all("SELECT * FROM users WHERE house=? ORDER BY id", h);
 const houseByCode = (c: any) => one("SELECT * FROM houses WHERE code=?", String(c || "").trim().toUpperCase());
 
+const keyOf = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const goodDate = (v: any) => { const s = String(v), d = new Date(s + "T12:00:00Z"); if (!/^20\d\d-\d\d-\d\d$/.test(s) || isNaN(+d) || d.toISOString().slice(0, 10) !== s) throw new Fail("Confira a data."); return s; };
+// Tipo do cupom pelo conteúdo do arquivo, não pelo nome
+const fileType = (b: Buffer) => b.subarray(0, 3).toString("hex") === "ffd8ff" ? "image/jpeg" : b.subarray(0, 4).toString("hex") === "89504e47" ? "image/png" : b.subarray(0, 5).toString() === "%PDF-" ? "application/pdf" : b.subarray(8, 12).toString() === "WEBP" ? "image/webp" : "";
 class Fail extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 const text = (v: any, max: number, msg: string) => { const s = String(v ?? "").trim().slice(0, max); if (!s) throw new Fail(msg); return s; };
 const goodPass = (v: any) => { const s = String(v ?? ""); if (s.length < 8 || s.length > 200) throw new Fail("Use uma senha com pelo menos 8 caracteres."); return s; };
@@ -132,8 +93,10 @@ function enterHouse(code: any) {
 async function api(req: Request, path: string, server: any): Promise<Response> {
   const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0] || server.requestIP(req)?.address || "?").trim();
   const post = req.method === "POST";
+  const big = path.startsWith("/receipt/");
   let b: any = {};
-  if (post) {
+  if (post && !big) {
+    if (Number(req.headers.get("content-length") || 1e9) > 20000) throw new Fail("Pedido grande demais.", 413);
     if (!req.headers.get("content-type")?.startsWith("application/json")) throw new Fail("Pedido inválido.", 415);
     b = await req.json().catch(() => null);
     if (!b || typeof b !== "object") throw new Fail("Pedido inválido.");
@@ -171,7 +134,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
   if (!u) throw new Fail("Entre na sua conta.", 401);
 
   if (path === "/state") {
-    const ms = members(u.house), cols = "id, user, kind, amount, descr, cat, date, created";
+    const ms = members(u.house), cols = "id, user, kind, amount, descr, cat, date, created, (SELECT count(*) FROM prices WHERE tx=tx.id) AS buy, (SELECT count(*) FROM receipts WHERE receipts.tx=tx.id) AS receipt";
     // Renda e saldo de alguém só saem do servidor se a pessoa aceitou somar ao grupo
     const tx = ms.flatMap((m) => all(`SELECT ${cols} FROM tx WHERE user=? AND (kind='out' OR ?)`, m.id, m.id === u.id || m.show_income ? 1 : 0));
     tx.sort((a, c) => (a.date < c.date ? 1 : a.date > c.date ? -1 : c.created - a.created));
@@ -179,6 +142,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
       me: u.id, email: u.email, people: ms.map((m) => ({ id: m.id, name: m.name, shares: !!m.show_income })),
       code: ms.length < MAX_PEOPLE ? one("SELECT code FROM houses WHERE id=?", u.house).code : null,
       budgets: Object.fromEntries(all("SELECT cat, amount FROM budgets WHERE user=?", u.id).map((x) => [x.cat, x.amount])), tx,
+      items: all("SELECT id, key, name, qty, price, done FROM items WHERE house=? ORDER BY id", u.house), products: products(u.house),
     });
   }
   if (path === "/events") {
@@ -194,7 +158,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     const kind = b.kind === "in" ? "in" : "out", amount = Number(b.amount), date = String(b.date);
     const fix = kind === "in" && b.cat === "saldo"; // saldo informado pela pessoa: pode ser zero
     if (!Number.isInteger(amount) || amount < (fix ? 0 : 1) || amount > 1e10) throw new Fail("Digite um valor maior que zero.");
-    if (!/^20\d\d-\d\d-\d\d$/.test(date) || isNaN(+new Date(date + "T12:00:00Z")) || new Date(date + "T12:00:00Z").toISOString().slice(0, 10) !== date) throw new Fail("Confira a data.");
+    goodDate(date);
     const descr = text(b.descr, 60, kind === "in" ? "Escreva de onde veio." : "Escreva com o que foi.");
     const cat = fix ? "saldo" : kind === "in" ? "renda" : Object.hasOwn(CATS, b.cat) ? b.cat : "outros";
     let was: any = null;
@@ -206,7 +170,56 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     announce(u, kind === "out" && !was ? { type: "spent", name: u.name, amount, descr } : undefined);
     return json({ ok: true });
   }
-  if (path === "/tx/delete" && post) { run("DELETE FROM tx WHERE id=? AND user=?", Number(b.id), u.id); announce(u); return json({ ok: true }); }
+  if (path === "/tx/delete" && post) { 
+    const id = Number(b.id);
+    if (run("DELETE FROM tx WHERE id=? AND user=?", id, u.id).changes) { run("DELETE FROM prices WHERE tx=?", id); run("DELETE FROM receipts WHERE tx=?", id); }
+    announce(u); return json({ ok: true }); }
+  // ── Lista de compras: uma por grupo, todos editam ──
+  if (path === "/list/add" && post) {
+    const name = text(b.name, 50, "Escreva o nome do produto."), key = keyOf(name);
+    if (one("SELECT id FROM items WHERE house=? AND key=?", u.house, key)) throw new Fail(`${name} já está na lista.`);
+    if (one("SELECT count(*) AS n FROM items WHERE house=?", u.house).n >= 200) throw new Fail("A lista está cheia. Finalize a compra ou tire algum produto.");
+    run("INSERT INTO items(house,key,name) VALUES(?,?,?)", u.house, key, name);
+    announce(u); return json({ ok: true });
+  }
+  if (path === "/list/set" && post) {
+    const it = one("SELECT * FROM items WHERE id=? AND house=?", Number(b.id), u.house);
+    if (!it) throw new Fail("Esse produto não está mais na lista.", 404);
+    const price = b.price === undefined ? it.price : b.price || null, qty = b.qty === undefined ? it.qty : Number(b.qty);
+    if ((price !== null && (!Number.isInteger(price) || price < 1 || price > 1e8)) || !Number.isInteger(qty) || qty < 1 || qty > 99) throw new Fail("Confira o valor e a quantidade.");
+    run("UPDATE items SET price=?, qty=?, done=? WHERE id=?", price, qty, b.done === undefined ? it.done : b.done ? 1 : 0, it.id);
+    announce(u); return json({ ok: true });
+  }
+  if (path === "/list/remove" && post) { run("DELETE FROM items WHERE id=? AND house=?", Number(b.id), u.house); announce(u); return json({ ok: true }); }
+  if (path === "/list/finish" && post) {
+    const date = goodDate(b.date), total = Number(b.total);
+    if (!Number.isInteger(total) || total < 1 || total > 1e10) throw new Fail("Digite o total da compra.");
+    const id = db.transaction(() => {
+      // Entra na compra o que foi pego ou tem valor; o resto continua na lista
+      const got = all("SELECT * FROM items WHERE house=? AND (done=1 OR price IS NOT NULL) ORDER BY id", u.house);
+      if (!got.length) throw new Fail("Essa compra já foi finalizada.");
+      const tx = Number(run("INSERT INTO tx(user,kind,amount,descr,cat,date,created) VALUES(?,'out',?,?,'mercado',?,?)", u.id, total, "Compra do mercado", date, Date.now()).lastInsertRowid);
+      for (const i of got) { run("INSERT INTO prices(house,key,name,qty,price,date,tx) VALUES(?,?,?,?,?,?,?)", u.house, i.key, i.name, i.qty, i.price, date, tx); run("DELETE FROM items WHERE id=?", i.id); }
+      return tx;
+    })();
+    announce(u, { type: "spent", name: u.name, amount: total, descr: "Compra do mercado" });
+    return json({ id });
+  }
+  if (path.startsWith("/buy/") || big) {
+    const t = one("SELECT tx.* FROM tx JOIN users ON users.id=tx.user WHERE tx.id=? AND users.house=?", Number(path.split("/")[2]), u.house);
+    if (!t) throw new Fail("Essa compra não existe mais.", 404);
+    if (!big) return json({ items: all("SELECT name, qty, price FROM prices WHERE tx=? ORDER BY id", t.id) });
+    if (post) {
+      if (t.user !== u.id) throw new Fail("Só quem fez a compra pode anexar o cupom.", 403);
+      const data = Buffer.from(await req.arrayBuffer()), mime = fileType(data);
+      if (!mime) throw new Fail("Envie uma foto ou um PDF.");
+      run("INSERT INTO receipts VALUES(?,?,?) ON CONFLICT(tx) DO UPDATE SET mime=excluded.mime, data=excluded.data", t.id, mime, data);
+      announce(u); return json({ ok: true });
+    }
+    const r = one("SELECT * FROM receipts WHERE tx=?", t.id);
+    if (!r) throw new Fail("Essa compra não tem cupom.", 404);
+    return new Response(r.data, { headers: { "content-type": r.mime, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+  }
   if (path === "/budget" && post) {
     const amount = Number(b.amount);
     if (!Object.hasOwn(CATS, b.cat) || !Number.isInteger(amount) || amount < 0 || amount > 1e10) throw new Fail("Confira o valor.");
@@ -232,6 +245,7 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
       const h = enterHouse(b.code);
       if (h === u.house) throw new Fail("Esse é o seu próprio convite. Mande para a outra pessoa.");
       run("UPDATE users SET house=? WHERE id=?", h, u.id);
+      run("UPDATE items SET house=? WHERE house=?", h, u.house); run("UPDATE prices SET house=? WHERE house=?", h, u.house);
       run("DELETE FROM houses WHERE id=?", u.house);
       run("UPDATE houses SET code=? WHERE id=?", newCode(), h);
     })();
@@ -239,11 +253,26 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     return json({ ok: true });
   }
   if (path === "/leave" && post) {
-    if (members(u.house).length > 1) run("UPDATE users SET house=? WHERE id=?", newHouse(), u.id);
+    if (members(u.house).length > 1) db.transaction(() => {
+      const h = newHouse();
+      run("UPDATE users SET house=? WHERE id=?", h, u.id);
+      // Quem sai leva uma cópia dos preços para continuar comparando
+      run("INSERT INTO prices(house,key,name,qty,price,date,tx) SELECT ?,key,name,qty,price,date,NULL FROM prices WHERE house=?", h, u.house);
+    })();
     announce(u); push(u.id, { type: "sync" }); return json({ ok: true });
   }
   if (path === "/logout" && post) { run("DELETE FROM sessions WHERE token=?", sha(cookieOf(req)!)); return json({ ok: true }, 200, setCookie(req, "", 0)); }
   throw new Fail("Página não encontrada.", 404);
+}
+// Produtos já comprados: o último preço de cada um e quantas vezes apareceu
+function products(house: number) {
+  const m = new Map<string, any>();
+  for (const p of all("SELECT key, name, price, date FROM prices WHERE house=? ORDER BY date, id", house)) {
+    const o = m.get(p.key) || { key: p.key, n: 0, price: null, date: null };
+    o.n++; o.name = p.name; if (p.price) { o.price = p.price; o.date = p.date; }
+    m.set(p.key, o);
+  }
+  return [...m.values()].sort((x, y) => y.n - x.n);
 }
 const DUMMY = await Bun.password.hash("conta-que-nao-existe");
 
@@ -255,16 +284,17 @@ const THEME = `window.setTheme = (v) => {
   document.documentElement.dataset.theme = v;
   document.querySelector("[name=theme-color]").content = v === "light" ? "#f2f7fc" : "#050505";
 }; setTheme();`;
-const HTML = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Rubrum Duo</title><meta name="description" content="Os gastos de vocês, no mesmo lugar e na hora."><meta name="robots" content="noindex"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Rubrum Duo"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-180.png"><link rel="apple-touch-icon" href="/icon-180.png">
+const HTML = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Rubrum Finance</title><meta name="description" content="Os gastos de vocês, no mesmo lugar e na hora."><meta name="robots" content="noindex"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Rubrum Finance"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-180.png"><link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="stylesheet" href="${CDN}@phosphor-icons/web@2.1.1/src/duotone/style.css"><link rel="stylesheet" href="${CDN}@fontsource-variable/red-hat-display@6.0.1/index.css"><link rel="stylesheet" href="${CDN}@fontsource-variable/red-hat-text@6.0.1/index.css"><link rel="stylesheet" href="/app.css"><script src="/tema.js"></script></head><body><div id="app"></div><dialog id="menu" aria-label="Menu"></dialog><dialog id="sheet" aria-label="Lançamento"></dialog><div id="toast" role="status"></div><script src="/app.js"></script></body></html>`;
-const JS = `(${client})(${JSON.stringify(CATS)},${JSON.stringify(RUST)},${JSON.stringify(BONE)})`;
-const MANIFEST = JSON.stringify({ name: "Rubrum Duo", short_name: "Rubrum Duo", lang: "pt-BR", start_url: "/", display: "standalone", background_color: "#050505", theme_color: "#050505", icons: [{ src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] });
-const FILES: Record<string, [any, string]> = { "/": [HTML, "text/html"], "/app.css": [await Bun.file(import.meta.dir + "/style.css").text(), "text/css"], "/tema.js": [THEME, "text/javascript"], "/app.js": [JS, "text/javascript"], "/manifest.json": [MANIFEST, "application/manifest+json"], "/icon-180.png": [ICONS["/icon-180.png"], "image/png"], "/icon-512.png": [ICONS["/icon-512.png"], "image/png"] };
+const JS = `(${client})(${JSON.stringify(CATS)})`;
+const MANIFEST = JSON.stringify({ name: "Rubrum Finance", short_name: "Rubrum Finance", lang: "pt-BR", start_url: "/", display: "standalone", background_color: "#050505", theme_color: "#050505", icons: [{ src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] });
+const FILES: Record<string, [any, string]> = { "/": [HTML, "text/html"], "/app.css": [await Bun.file(import.meta.dir + "/style.css").text(), "text/css"], "/tema.js": [THEME, "text/javascript"], "/app.js": [JS, "text/javascript"], "/manifest.json": [MANIFEST, "application/manifest+json"], };
+for (const f of ["/icon-180.png", "/icon-512.png", "/logo.webp"]) FILES[f] = [await Bun.file(import.meta.dir + "/public" + f).bytes(), f.endsWith("png") ? "image/png" : "image/webp"];
 for (const [, k] of Object.values(CATS)) for (const f of [`/icones/${k}.webp`, `/icones/escuro/${k}.webp`]) FILES[f] = [await Bun.file(`${import.meta.dir}/public${f}`).bytes(), "image/webp"];
-const SAFE = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "strict-transport-security": "max-age=31536000", "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
+const SAFE = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "strict-transport-security": "max-age=31536000", "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
 
 Bun.serve({
-  port: Number(process.env.PORT) || 3000, hostname: "0.0.0.0", maxRequestBodySize: 20000,
+  port: Number(process.env.PORT) || 3000, hostname: "0.0.0.0", maxRequestBodySize: 8_000_000,
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
     if (path.startsWith("/api/")) {
@@ -275,4 +305,4 @@ Bun.serve({
     return f ? new Response(f[0], { headers: { "content-type": f[1] + (f[1].startsWith("image") ? "" : "; charset=utf-8"), "cache-control": f[1].startsWith("image") ? "public, max-age=86400" : "no-cache", ...SAFE } }) : Response.redirect("/", 302);
   },
 });
-console.log("Rubrum Duo no ar, dados em " + dir);
+console.log("Rubrum Finance no ar, dados em " + dir);
