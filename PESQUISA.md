@@ -38,3 +38,19 @@ Outras referências: usuário de delivery gasta em média R$ 220 por mês, R$ 45
 2. Livre = saldo menos essa reserva, menos 10%.
 3. **Freio**: saldo negativo ou nada livre. **Maneirar**: lanches acima da meta, ritmo maior que a renda ou livre abaixo de 6% da renda. **Tranquilo**: o resto.
 4. O lanche sugerido é o menor entre: o que resta da meta do mês, um quarto do livre e 1,5 vez o pedido de costume.
+
+---
+
+# R.U.B (1º de janeiro de 2027)
+
+Foram 32 buscas por assunto, com cerca de 350 resultados de sites, estudos e órgãos oficiais. A maior parte foi lida pelos trechos mostrados na busca; poucas páginas foram lidas inteiras. Cada resposta em `rub-base.ts` leva a fonte usada.
+
+- **Decisão de compra** (`rub.ts`): compara o preço com o que está livre até o próximo pagamento, com a meta do tipo de gasto e com a renda. Essencial nunca recebe "evite" só por passar da meta: recebe um plano de compensação. Preços de partida (empada R$ 10, pizza R$ 55) são estimativas do app, trocadas pelo que a pessoa já pagou.
+- **Remédios** (`remedios.ts`, `remedios.json`): 24.530 apresentações da lista CMED/Anvisa e 268 veterinárias do MAPA, tiradas do projeto Nativa Agenda (importadas em julho de 2026). O preço é o teto ao consumidor com ICMS de 18%; a farmácia costuma cobrar menos. A lista tem reajuste anual e precisa ser atualizada.
+- **Limite de segurança**: a R.U.B não diz que alguém não precisa de um remédio nem indica dose. Ela separa o que exige receita do que costuma poder esperar (vitaminas, suplementos). Frases de risco à vida respondem com CVV 188 e SAMU 192, antes de qualquer conta.
+- **Farmácia Popular**: lista de gratuitos conferida em matérias de 2026; 41 itens.
+- **Conversa livre**: opcional. Liga com a variável `ANTHROPIC_API_KEY` no serviço da Railway. Sem ela, tudo funciona pelas contas e pela base.
+
+## Diário da vistoria
+
+(As vistorias automáticas anotam aqui data, o que mudou e a fonte.)

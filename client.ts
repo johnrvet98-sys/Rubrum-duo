@@ -1,5 +1,5 @@
 // Aplicativo que roda no navegador. O servidor envia esta função como texto, então ela não pode usar nada de fora.
-export function client(CATS: any, agente: any) {
+export function client(CATS: any, agente: any, RUB: any) {
   const $ = (s: string, r: any = document) => r.querySelector(s);
   const esc = (s: any) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const ico = (n: string) => `<i class="ph-duotone ph-${n}" aria-hidden="true"></i>`;
@@ -201,7 +201,7 @@ export function client(CATS: any, agente: any) {
     return agente({ today: today(), d: +today().slice(8), len: +month(today())[1].slice(8), brl, group, people: ids.length, hist, known, balance: ids.reduce((a: number, id: number) => a + balance(id), 0), budgets: group ? {} : S.budgets, outs: outs().filter(mine), ins: S.tx.filter((t: any) => t.cat === "renda" && mine(t)) });
   }
   const FACE: any = { go: ["thumbs-up", "Tranquilo"], slow: ["hand-palm", "Maneirar"], stop: ["warning-octagon", "Freio"], ask: ["chat-circle-dots", "Para começar"] };
-  const agentBox = (A: any) => `<section class="ag ${A.level}" aria-label="Dica de hoje"><span class="st">${ico(FACE[A.level][0])}${FACE[A.level][1]}</span><h2>${A.title}</h2><p>${A.text}</p>${A.level === "ask" ? `<div class="acts"><button class="btn pri" data-fix>Informar saldo</button><button class="btn" data-new="in">Lançar o que recebi</button></div>` : ""}</section>`;
+  const agentBox = (A: any) => `<section class="ag ${A.level}" aria-label="R.U.B"><div class="rb"><img src="/logo.webp" alt="" width="40" height="40"><b>R.U.B</b><span class="st">${ico(FACE[A.level][0])}${FACE[A.level][1]}</span></div><h2>${A.title}</h2><p>${A.text}</p>${A.level === "ask" ? `<div class="acts"><button class="btn pri" data-fix>Informar saldo</button><button class="btn" data-new="in">Lançar o que recebi</button></div>` : ""}${page === "inicio" && A.level !== "ask" ? `<form id="ask"><input id="aq" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Pergunte à R.U.B" placeholder="Vou comer uma empada hoje"><button class="ib" type="submit" aria-label="Perguntar">${ico("paper-plane-right")}</button></form>` : ""}</section>`;
   const TAG: any = { none: "", low: "Abaixo", ok: "Na média", high: "Acima", top: "Bem acima" };
   const compare2 = (A: any) => (A.refs.length ? `<section><h2>${A.group ? "Vocês" : "Você"} e a média</h2><p class="sm mut" style="margin-bottom:6px">O risco marca quanto costuma gastar uma família com renda de ${brl(A.income)}. É uma referência, não uma regra: quem paga aluguel ou roda muito de carro passa dela com motivo.</p>${A.refs.map((r: any) => { const top = Math.max(r.v, r.r) * 1.15; return `<div class="row">${badge(r.cat)}<div style="flex:1"><div class="rf"><b>${r.name}</b><span class="num">${brl(r.v)}</span></div><div class="mk ${r.level}"><i style="width:${(r.v / top) * 100}%"></i><u style="left:${(r.r / top) * 100}%"></u></div><div class="rf sm mut"><span>${TAG[r.level] ? `<b class="${r.level}">${TAG[r.level]}</b>, ` : ""}${r.from}</span><span>média ${brl(Math.round(r.r / 100) * 100).replace(/,00$/, "")}</span></div></div></div>`; }).join("")}</section>` : "");
   const dicas = () => { const A: any = think(); return `${agentBox(A)}<section><h2 style="margin-bottom:14px">Para você, com base nos seus gastos</h2><div class="tips all">${tips().map(tipCard).join("")}</div></section>${compare2(A)}<section><h2>De onde vêm os números</h2><p class="sm mut">As médias são da pesquisa do IBGE de 2024 e 2025 com famílias de todo o país, ajustadas para a sua renda. Gasolina usa o peso dela na inflação oficial, e pet, uma pesquisa do Serasa. As regras dos avisos seguem estudos sobre aplicativos de finanças.</p><p class="srcs">${["ibge", "ipca", "petpct", "klavi", "nyu", "meta", "trap", "columbia", "nber", "lista", "reserva"].map((k) => `<a href="${SRC[k][1]}" target="_blank" rel="noopener">${SRC[k][0]}</a>`).join("")}</p></section><section><h2>Para o dia a dia</h2>${Object.keys(ADVICE).map((k) => `<div class="row" style="align-items:flex-start">${badge(k)}<div><b>${k === "renda" ? "Guardar dinheiro" : k === "delivery" ? "Delivery" : k === "assinaturas" ? "Assinaturas" : CATS[k][0]}</b>${ADVICE[k].map(([t, s]: any) => `<p class="sm" style="margin-top:6px">${t} <a class="mut" href="${SRC[s][1]}" target="_blank" rel="noopener">${SRC[s][0]}</a></p>`).join("")}</div></div>`).join("")}</section>`; };
@@ -483,6 +483,40 @@ export function client(CATS: any, agente: any) {
     if (!d.open) d.showModal();
   }
 
+  // ── R.U.B: conversa. Fica só na memória do aparelho, some ao fechar ──
+  const LOG: any[] = [];
+  function rubData() {
+    const A: any = think(), mine = (t: any) => A.group || t.user === S.me, now = range(outs(), month(today())[0], today()).filter(mine), top = byCat(now).map((c) => ({ name: CATS[c.cat][0], total: c.total }));
+    return { A, brl, name: esc(me().name), budgets: S.budgets, own: balance(S.me), others: others().map((p: any) => esc(p.name)).join(" e "), top, total: sum(now), label: (c: string) => CATS[c][0],
+      // Preço de costume: o que já foi pago por algo com esse nome
+      price: (w: string, cat: string) => { const k = plain(w).split(" ").pop()!.slice(0, 6), l = outs().filter((t: any) => t.cat === cat && k.length > 3 && plain(t.descr).includes(k)).slice(0, 5); return l.length ? Math.round(sum(l) / l.length) : 0; } };
+  }
+  async function askRub(q: string) {
+    q = q.trim().slice(0, 200); if (!q) return;
+    const last = [...LOG].reverse().find((m) => m.r)?.r; LOG.push({ me: true, t: q }, { wait: true });
+    if (page !== "rub") location.hash = "rub"; else drawRub();
+    const slot = LOG[LOG.length - 1]; let med = null, r: any;
+    try { const cue = /rem[eé]dio|medicamento|farm[aá]cia|comprimido|receita|\dmg|\d mg/i.test(q) || (last?.hold?.cat === "saude" && !last.hold.med); med = (await call("/med", { q, loose: cue })).med; } catch { /* sem a lista, responde com o que sabe */ }
+    const app = rubData(); r = RUB.reply(q, app, last, med);
+    if (S.ai && r.level !== "care" && (r.level === "chat" || q.length > 60)) try {
+      const A = app.A, facts = [A.num ? `Saldo ${brl(A.num.B)}; livre até ${A.num.next}: ${brl(A.num.free)}; renda do mês ${brl(A.num.M)}; meta de lanches ${brl(A.num.lim)}, já gastos ${brl(A.num.oS)}` : "Saldo não informado", `Situação: ${A.title}. ${A.text}`, `Gastos do mês: ${app.top.map((c: any) => `${c.name} ${brl(c.total)}`).join(", ") || "nenhum"}`, r.level !== "chat" ? `RESPOSTA DAS CONTAS: ${r.title}. ${r.text}` : ""].join("\n");
+      const x = await call("/rub", { q, facts, log: LOG.slice(0, -2).map((m) => ({ me: m.me, t: m.t || `${m.r?.title}. ${m.r?.text}` })) }); if (x.text) r = { ...r, title: r.level === "chat" ? "" : r.title, text: esc(x.text) };
+    } catch { /* fica com a resposta das contas */ }
+    delete slot.wait; slot.r = r; if (page === "rub") drawRub();
+  }
+  const bubble = (m: any, i: number) => {
+    if (m.me) return `<p class="me">${esc(m.t)}</p>`; if (m.wait) return `<p class="an dots" aria-label="R.U.B está pensando"><i></i><i></i><i></i></p>`;
+    const r = m.r, f = ({ go: ["thumbs-up", "Pode"], slow: ["hand-palm", "Com cuidado"], stop: ["hand-palm", "Evite"], care: ["heart", "Agora"] } as any)[r.level], now = i === LOG.length - 1;
+    return `<article class="an ag ${r.level}">${f ? `<span class="st">${ico(f[0])}${f[1]}</span>` : ""}${r.title ? `<h2>${r.title}</h2>` : ""}<p>${r.text}</p>${r.med ? `<div class="md"><b>${esc(r.med.name)}</b><span class="sm mut">${esc(r.med.sub)}${r.med.pack ? `. ${esc(r.med.pack)}` : ""}</span><span>Preço máximo por lei: <b>${brl(r.med.price)}</b></span>${r.med.save.map((s: string) => `<span class="ok">${ico("piggy-bank")}<span>${esc(s)}</span></span>`).join("")}</div>` : ""}
+      ${r.line && r.line.from > 0 ? `<p class="ln num">${brl(r.line.from)} ${ico("arrow-right")} <b class="${r.line.to < 0 ? "neg" : ""}">${brl(r.line.to)}</b><span class="sm mut">livre ${r.line.until}</span></p>` : ""}${r.call ? `<div class="acts">${r.call.map(([t, n]: any) => `<a class="btn pri" href="tel:${n}">${ico("phone")}${t}</a>`).join("")}</div>` : ""}${r.src ? `<a class="sm mut" href="${r.src[1]}" target="_blank" rel="noopener">Fonte: ${r.src[0]}</a>` : ""}
+      ${now && (r.launch || r.fix || r.chips) ? `<div class="chs">${r.launch ? `<button data-put="${i}">${ico("plus-circle")}Lançar${r.launch.amount ? ` ${brl(r.launch.amount)}` : ""}</button>` : ""}${r.fix ? `<button data-fix>${ico("wallet")}Informar saldo</button>` : ""}${(r.chips || []).map((c: string) => `<button data-say="${esc(c)}">${c}</button>`).join("")}</div>` : ""}</article>`;
+  };
+  const rubBody = () => (LOG.length ? LOG.map(bubble).join("") : `<div class="hi"><img src="/logo.webp" alt="" width="96" height="96"><h2>Oi, eu sou a R.U.B</h2><p class="mut">Me conte o que pensa em comprar. Eu olho o que ${others().length ? "vocês têm" : "você tem"} e digo se dá.</p><div class="chs">${["Vou comer uma empada hoje", "Vou comprar um remédio", "Quanto posso gastar?", "Tênis de 250 reais", "Como sair das dívidas?"].map((c) => `<button data-say="${c}">${c}</button>`).join("")}</div><p class="sm mut">A conversa não fica salva. ${S.ai ? "As perguntas abertas e o resumo do mês passam pela Claude, da Anthropic. " : ""}Posso errar: sobre saúde, fale com médico ou farmacêutico.</p></div>`);
+  const rubPage = () => `<div id="rl" aria-live="polite">${rubBody()}</div><form id="rf"><input id="rq" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Mensagem para a R.U.B" placeholder="Escreva para a R.U.B"><button class="btn pri" type="submit" aria-label="Enviar">${ico("paper-plane-right")}</button></form>`;
+  const drawRub = () => { const l = $("#rl"); if (!l) return; l.innerHTML = rubBody(); scrollTo(0, document.body.scrollHeight); };
+  const wireRub = () => { const f = $("#rf"); f.onsubmit = (e: any) => { e.preventDefault(); const q = $("#rq").value; $("#rq").value = ""; askRub(q); }; if (LOG.length) scrollTo(0, document.body.scrollHeight); };
+  const wireAsk = () => { $("#ask").onsubmit = (e: any) => { e.preventDefault(); askRub($("#aq").value); }; };
+
   // ── Extrato passado ──
   let P: any = null, RV: any = null, pper = "mes", pref = "", pwho = 0, more = false, busy = "";
   const NOSPEND = ["fatura", "guardado"];
@@ -620,7 +654,7 @@ export function client(CATS: any, agente: any) {
   }
 
   // ── Menu, navegação e eventos ──
-  const PAGES: any = { inicio: ["Início", "house"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], lista: ["Lista de compras", "list-checks"], extrato: ["Extrato passado", "clock-counter-clockwise"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
+  const PAGES: any = { inicio: ["Início", "house"], rub: ["R.U.B", "chat-circle-dots"], painel: ["Meu mês", "user-circle"], gastos: ["Gastos", "receipt"], orcamento: ["Orçamento", "target"], lista: ["Lista de compras", "list-checks"], extrato: ["Extrato passado", "clock-counter-clockwise"], dicas: ["Dicas", "lightbulb"], relatorios: ["Relatórios", "chart-bar"], conta: ["Conta e grupo", "gear-six"] };
   const other = () => (page.startsWith("p") ? others().find((p: any) => "p" + p.id === page) : null);
   function shell() {
     $("#app").innerHTML = `<header>${mark}<h1></h1><button class="ib" id="mb" aria-label="Abrir menu">${ico("list")}</button></header><main></main><button class="btn pri" id="add">${ico("plus-circle")}Lançar</button>`;
@@ -630,15 +664,16 @@ export function client(CATS: any, agente: any) {
     if (!S) return; if (!$("main")) shell();
     page = location.hash.slice(1); if (!PAGES[page] && !other()) page = "inicio";
     if (who && !person(who)) who = 0;
-    const links = [["inicio", ...PAGES.inicio], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["lista", "gastos", "orcamento", "dicas", "relatorios", "extrato", "conta"].map((k) => [k, ...PAGES[k]])];
+    const links = [["inicio", ...PAGES.inicio], ["rub", ...PAGES.rub], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["lista", "gastos", "orcamento", "dicas", "relatorios", "extrato", "conta"].map((k) => [k, ...PAGES[k]])];
     const title = links.find((l) => l[0] === page)![1];
     $("h1").textContent = title; document.title = title + " | Rubrum Finance";
     $("#menu").innerHTML = `<div class="logo">${mark}${word}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><div class="seg" role="group" aria-label="Aparência"><button data-theme-set="light" aria-pressed="${light()}">${ico("sun")}Claro</button><button data-theme-set="dark" aria-pressed="${!light()}">${ico("moon")}Escuro</button></div><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
-    const views: any = { inicio, painel: () => panel(me()), gastos, lista, extrato: extratoPage, orcamento, dicas, relatorios, conta };
+    const views: any = { inicio, painel: () => panel(me()), gastos, lista, rub: rubPage, extrato: extratoPage, orcamento, dicas, relatorios, conta };
     $("main").innerHTML = other() ? panel(other()) : views[page]();
-    $("#add").style.display = ["conta", "lista", "extrato"].includes(page) ? "none" : "";
+    $("#add").style.display = ["conta", "lista", "extrato", "rub"].includes(page) ? "none" : "";
     if (page === "lista") wireList();
     if (page === "extrato") wirePast();
+    if (page === "rub") wireRub(); else if ($("#ask")) wireAsk();
     if (page === "gastos") $("#q").oninput = (e: any) => { query = e.target.value; $("#gl").innerHTML = gastosBody(); };
     if (page === "conta") {
       onForm($("#fn"), async (v) => { await call("/me", v); toast("Nome salvo"); await load(); });
@@ -661,6 +696,8 @@ export function client(CATS: any, agente: any) {
     else if (d.new) sheet({ kind: d.new });
     else if ("pick" in d && b.closest("main")) sheet({ cat: d.pick });
     else if (d.past) pastAct(d, b);
+    else if (d.say) askRub(d.say);
+    else if (d.put) { const l = LOG[Number(d.put)].r.launch; sheet({ cat: l.cat, amount: l.amount, descr: l.descr }); }
     else if (d.bud) budgetSheet(d.bud);
     else if ("fix" in d) fixSheet();
     else if ("sum" in d) { try { await call("/me", { shares: true }); toast("Seu saldo entrou na soma"); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } }
@@ -681,6 +718,8 @@ export function client(CATS: any, agente: any) {
     // Não redesenha por cima de quem está digitando na conta ou na busca
     const el: any = document.activeElement;
     if (page === "extrato" && $("main")) { if (!RV) { P = await call("/past").catch(() => P); if (page === "extrato" && !RV) render(); } return; }
+    if (page === "rub" && $("#rf")) return;
+    if (page === "inicio" && el?.id === "aq") return;
     if (page === "lista" && $("#lb")) { if (el?.closest?.("#lb input")) stale = true; else drawList(); }
     else if (el?.id === "q") $("#gl").innerHTML = gastosBody(); else if (!(page === "conta" && el?.closest?.("main form input") && $("main"))) render();
   }

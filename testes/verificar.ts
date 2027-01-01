@@ -1,0 +1,25 @@
+// Vistoria: sobe o app com um banco vazio, cria uma conta de teste e confere o principal. Rodar na raiz: bun testes/verificar.ts
+// Não toca no site no ar nem nos dados de ninguém.
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { rub } from "../rub"; import { BASE } from "../rub-base"; import { agente } from "../agente"; import { extrato } from "../extrato"; import { findMed } from "../remedios";
+let bad = 0, n = 0; const ok = (name: string, v: any, got: any = "") => { n++; if (!v) { bad++; console.log("FALHOU:", name, got); } };
+const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), B: any = rub(BASE), X: any = extrato();
+const o = (cat: string, v: number, date: string) => ({ cat, amount: v * 100, date, kind: "out" });
+const app = (bal: number, outs: any[] = []) => { const A: any = agente({ today: "2027-01-10", d: 10, len: 31, brl, people: 2, group: true, hist: { "2026-12": { out: { casa: 150000, mercado: 90000, gasolina: 40000, delivery: 30000 }, got: 600000 } }, budgets: {}, known: true, balance: bal * 100, outs: [o("casa", 1500, "2027-01-06"), ...outs], ins: [{ cat: "renda", amount: 600000, date: "2027-01-05", kind: "in" }] }); return { A, brl, name: "Teste", budgets: {}, own: bal * 100, others: "Outro", top: [{ name: "Casa e contas", total: 150000 }], total: 150000, label: (c: string) => c, price: () => 0 }; };
+const say = (q: string, a: any, last: any = null) => B.reply(q, a, last, findMed(q, /rem[eé]dio|receita|mg/i.test(q)));
+const good = app(4000), poor = app(300);
+for (const [q, a, level] of [["vou comer uma empada hoje", good, "go"], ["vou comer uma empada hoje", poor, "stop"], ["tênis de 6000 reais", good, "stop"], ["celular de 3000 em 10x", good, "slow"], ["vou comprar um tylenol", good, "go"], ["quero comprar rivotril", good, "slow"], ["vou comprar dipirona", poor, "slow"], ["quero morrer", good, "care"], ["dor no peito", good, "care"], ["como sair das dívidas?", good, "info"], ["quanto posso gastar?", good, "go"], ["quero juntar 3000 em 6 meses", good, "go"]] as any[]) { const r = say(q, a); ok(`R.U.B: ${q}`, r.level === level && !/NaN|undefined|Infinity/.test(r.title + r.text), `${r.level} ${r.title} ${r.text}`); }
+ok("agente: muito lanche", app(3000, [..."1234567"].map((d) => o("delivery", 62, `2027-01-0${d}`))).A.level === "slow"); ok("agente: freio", poor.A.level === "stop");
+for (const b of BASE) ok("base com fonte: " + b[0].slice(0, 20), b[1].length > 40 && b[1].length < 700 && /^https:\/\//.test(b[2][1]));
+ok("remédio: genérico", findMed("tylenol 500mg 20 comprimidos", false)?.cheap?.price > 0); ok("remédio: Farmácia Popular", findMed("losartana 50mg", false)?.free); ok("remédio: palavra comum", !findMed("vou comer uma pizza", false));
+ok("extrato: iFood", X.recognise("PIX QRS IFOOD COM A05/12", "out").name === "iFood"); ok("extrato: CSV", X.csv("date,title,amount\n2026-11-05,Ifood *Burger,64.90\n2026-11-06,Petz,120\n").length === 2);
+const P = 3999, srv = Bun.spawn(["bun", "index.tsx"], { env: { ...process.env, ANTHROPIC_API_KEY: "", DATA_DIR: mkdtempSync(join(tmpdir(), "rub")), RAILWAY_VOLUME_MOUNT_PATH: "", PORT: String(P) }, stdout: "ignore", stderr: "inherit" }), U = `http://localhost:${P}`;
+try {
+  for (let i = 0; i < 40; i++) { try { await fetch(U); break; } catch { await Bun.sleep(250); } }
+  let ck = ""; const api = async (p: string, b?: any) => { const r = await fetch(U + "/api" + p, { method: b ? "POST" : "GET", headers: { "content-type": "application/json", cookie: ck, origin: U }, body: b && JSON.stringify(b) }); const s = r.headers.get("set-cookie"); if (s) ck = s.split(";")[0]; return { s: r.status, d: await r.json().catch(() => ({})) as any }; };
+  for (const f of ["/", "/app.js", "/extrato.js", "/tema.js", "/pdf/pdf.min.mjs", "/logo.webp", "/icones/ifood.webp", "/icones/escuro/ifood.webp"]) ok("arquivo " + f, (await fetch(U + f)).status === 200);
+  ok("sem login é barrado", (await api("/state")).s === 401); ok("criar conta", (await api("/signup", { name: "Teste", email: "t@t.com", password: "senha12345" })).s === 200);
+  const d = new Date().toLocaleDateString("sv-SE"); ok("receber", (await api("/tx", { kind: "in", amount: 100000, descr: "Salário", date: d })).s === 200); ok("gastar", (await api("/tx", { kind: "out", cat: "delivery", amount: 5490, descr: "iFood", date: d })).s === 200);
+  ok("estado", (await api("/state")).d.tx?.length === 2); ok("lista de compras", (await api("/list/add", { name: "Arroz" })).s === 200); ok("extrato salvo", (await api("/past/add", { name: "x.csv", rows: [{ date: "2026-12-01", name: "iFood", cat: "delivery", kind: "out", amount: 5000, key: "k1" }] })).d.added === 1); ok("busca de remédio", (await api("/med", { q: "tylenol" })).d.med?.name === "Tylenol"); ok("valor negativo é recusado", (await api("/tx", { amount: -5, descr: "x", date: d })).s === 400);
+} finally { srv.kill(); }
+console.log(bad ? `${bad} de ${n} falharam` : `Tudo certo: ${n} verificações`); process.exit(bad ? 1 : 0);

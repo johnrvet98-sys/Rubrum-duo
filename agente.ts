@@ -106,5 +106,5 @@ export function agente(q: any) {
   const cost = months.length ? Math.round(months.reduce((a, m) => a + (Object.values(q.hist[m].out) as number[]).reduce((b, c) => b + c, 0), 0) / months.length) : 0;
   if (q.known && cost > 50000 && level !== "stop") { const n = B / cost; if (n < 3) add(28, "renda", "Reserva para imprevistos", `O saldo cobre ${n < 1 ? `cerca de ${Math.max(1, Math.round(n * 30))} dias` : `${n.toFixed(1).replace(".", ",")} meses`} de gastos. A meta recomendada é ter pelo menos 3 meses, ${about(cost * 3)}.`, ["Separe a reserva assim que receber, antes de gastar.", "reserva"]); }
   cards.sort((a, b) => b.w - a.w);
-  return { level, title, text, cards, refs, group, free, when, income: M, debug: { B, reserve, need, lim, snack, proj, next } };
+  return { level, title, text, cards, refs, group, free, when, income: M, num: { B, M, free, reserve, need, lim, snack, proj, next, pay, wait, oS, oN, ticket, spent, count, cost, hist: Object.fromEntries(Object.keys(spent).map((k) => [k, H(k)])) } };
 }
