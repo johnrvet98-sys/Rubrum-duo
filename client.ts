@@ -12,12 +12,13 @@ export function client(CATS: any, RUST: string, BONE: string) {
   const fmt = (s: string, o: any) => day(s).toLocaleDateString("pt-BR", o);
   const sum = (l: any[]) => l.reduce((a, t) => a + t.amount, 0);
   const pct = (a: number, b: number) => Math.round((a / b) * 100);
-  const mark = `<svg viewBox="0 0 300 300" role="img" aria-label="Rubrum"><path fill="#b04830" d="${RUST}"/><path fill="#e6ddd0" d="${BONE}"/></svg>`;
+  const mark = `<svg class="mk" viewBox="0 0 300 300" role="img" aria-label="Rubrum"><path fill="#b04830" d="${RUST}"/><path fill="#e6ddd0" d="${BONE}"/></svg>`;
   const R = (x: number) => `M${x} 2h15.5a5 5 0 0 1 0 10H${x + 2}v12M${x + 10} 12l11 11`, U = (x: number) => `M${x} 0v14a8 8 0 0 0 8 8h4a8 8 0 0 0 8-8V0`;
-  const word = `<svg viewBox="-2 -1 226 27" aria-hidden="true"><path fill="none" stroke="#e6ddd0" stroke-width="4" d="${R(0)}${U(40)}M82 2h15a5 5 0 0 1 0 10a5 5 0 0 1 0 10h-15zM82 12h15${R(122)}${U(162)}M202 24V4l9 10l9-10v20"/></svg>`;
+  const word = `<svg viewBox="-2 -1 226 27" aria-hidden="true"><path fill="none" style="stroke:var(--ink)" stroke-width="4" d="${R(0)}${U(40)}M82 2h15a5 5 0 0 1 0 10a5 5 0 0 1 0 10h-15zM82 12h15${R(122)}${U(162)}M202 24V4l9 10l9-10v20"/></svg>`;
   const KEYS = Object.keys(CATS), MAIN = KEYS.slice(0, 8);
-  const COLORS = [["#c2533a", "#8a3524"], ["#e6ddd0", "#a3978a"], ["#3d8fe0", "#25609e"], ["#dca63f", "#9a7226"], ["#6fae86", "#477a59"], ["#b184c9", "#7d5b90"]];
-  const badge = (cat: string) => (CATS[cat] ? `<img class="bd" src="/icones/${CATS[cat][1]}.webp" alt="" width="256" height="256">` : `<span class="bd">${ico(cat === "assinaturas" ? "television-simple" : "wallet")}</span>`);
+  // Tema: o aro dos símbolos é azul no claro e vermelho no escuro
+  const light = () => document.documentElement.dataset.theme === "light";
+  const badge = (cat: string) => (CATS[cat] ? `<img class="bd" src="/icones/${light() ? "" : "escuro/"}${CATS[cat][1]}.webp" alt="" width="256" height="256">` : `<span class="bd">${ico(cat === "assinaturas" ? "television-simple" : "wallet")}</span>`);
 
   let S: any = null, page = "inicio", ref = today(), who = 0, rep = "semana", pick = "", query = "", es: any = null, toastT: any;
 
@@ -105,9 +106,9 @@ export function client(CATS: any, RUST: string, BONE: string) {
   const period = (label: string, next: boolean) => `<div class="per"><button class="ib" data-go="-1" aria-label="Período anterior">${ico("caret-left")}</button><b>${label}</b><button class="ib" data-go="1" aria-label="Próximo período" ${next ? "" : 'disabled style="opacity:.25"'}>${ico("caret-right")}</button></div>`;
   // A cauda do panda: inteira é o que entrou no mês, as listras são o que já saiu
   function tail(cats: any[], total: number, i: number) {
-    let x = -6, bands = ""; const c = COLORS[i];
-    cats.forEach((k, n) => { const w = (k.total / total) * 612; bands += `<path fill="${c[n % 2]}" d="M${x} -5h${w}q16 50 0 100h${-w}q16 -50 0 -100z"/>`; x += w; });
-    return `<svg class="tail" viewBox="0 0 600 90" role="img" aria-label="Parte da renda do mês já gasta"><clipPath id="t"><path d="M4 46C110 40 200 8 360 4C500 0 596 14 596 44C596 76 500 90 360 86C200 82 110 62 4 54C0 53 0 47 4 46z"/></clipPath><g clip-path="url(#t)"><path fill="#2a211d" d="M0 0h600v90H0z"/>${bands}</g></svg>`;
+    let x = -6, bands = "";
+    cats.forEach((k, n) => { const w = (k.total / total) * 612; bands += `<path style="fill:var(--${n % 2 ? "q" : "p"}${i})" d="M${x} -5h${w}q16 50 0 100h${-w}q16 -50 0 -100z"/>`; x += w; });
+    return `<svg class="tail" viewBox="0 0 600 90" role="img" aria-label="Parte da renda do mês já gasta"><clipPath id="t"><path d="M4 46C110 40 200 8 360 4C500 0 596 14 596 44C596 76 500 90 360 86C200 82 110 62 4 54C0 53 0 47 4 46z"/></clipPath><g clip-path="url(#t)"><path style="fill:var(--tr)" d="M0 0h600v90H0z"/>${bands}</g></svg>`;
   }
   const split = (by: number[], total: number) => by.map((v, i) => (v ? `<i class="c${i}" style="width:${(v / total) * 100}%"></i>` : "")).join("");
   const catRows = (l: any[]) => {
@@ -353,7 +354,7 @@ export function client(CATS: any, RUST: string, BONE: string) {
     const links = [["inicio", ...PAGES.inicio], ["painel", ...PAGES.painel], ...others().map((p: any) => ["p" + p.id, `Mês de ${p.name}`, "user"]), ...["gastos", "orcamento", "dicas", "relatorios", "conta"].map((k) => [k, ...PAGES[k]])];
     const title = links.find((l) => l[0] === page)![1];
     $("h1").textContent = title; document.title = title + " | Rubrum Duo";
-    $("#menu").innerHTML = `<div class="logo">${mark}${word.replace("<svg", '<svg style="width:130px"')}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
+    $("#menu").innerHTML = `<div class="logo">${mark}${word.replace("<svg", '<svg style="width:130px"')}</div><nav>${links.map(([k, n, i]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ""}>${ico(i)}${esc(n)}</a>`).join("")}</nav><hr><div class="seg" role="group" aria-label="Aparência"><button data-theme-set="light" aria-pressed="${light()}">${ico("sun")}Claro</button><button data-theme-set="dark" aria-pressed="${!light()}">${ico("moon")}Escuro</button></div><hr><button class="mi" data-out>${ico("sign-out")}Sair</button>`;
     const views: any = { inicio, painel: () => panel(me()), gastos, orcamento, dicas, relatorios, conta };
     $("main").innerHTML = other() ? panel(other()) : views[page]();
     $("#add").style.display = page === "conta" ? "none" : "";
@@ -368,6 +369,7 @@ export function client(CATS: any, RUST: string, BONE: string) {
   document.addEventListener("click", async (e: any) => {
     if (e.target.tagName === "DIALOG") return e.target.close();
     const b = e.target.closest("button,a"); if (!b || !S) return; const d = b.dataset;
+    if (d.themeSet) { (window as any).setTheme(d.themeSet); return render(); }
     if (b.closest("#menu")) $("#menu").close();
     if (d.go) { const n = Number(d.go), wk = page === "relatorios" && rep === "semana"; ref = wk ? plus(ref, 7 * n) : shift(ref, n); pick = ""; if (!wk && month(ref)[0] === month(today())[0]) ref = today(); render(); }
     else if (d.who) { who = Number(d.who); render(); } else if (d.rep) { rep = d.rep; ref = today(); pick = ""; render(); }
@@ -386,6 +388,9 @@ export function client(CATS: any, RUST: string, BONE: string) {
   });
   addEventListener("hashchange", () => { ref = today(); pick = ""; render(); scrollTo(0, 0); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S) { load().catch(() => {}); if (es?.readyState === 2) listen(); } });
+
+  // Quem ainda não escolheu acompanha a aparência do celular
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { (window as any).setTheme(); render(); });
 
   let asked = 0;
   async function load() {
