@@ -54,3 +54,5 @@ Foram 32 buscas por assunto, com cerca de 350 resultados de sites, estudos e ór
 ## Diário da vistoria
 
 (As vistorias automáticas anotam aqui data, o que mudou e a fonte.)
+
+- **01/01/2027, 19h45.** A R.U.B aprendeu a responder sobre bicho doente (antes, "meu cachorro está com febre" recebia conselho de remédio de gente), pneu furado e coisa quebrada, briga do casal por dinheiro e conta esquecida ou atrasada (multa de até 2%: Código do Consumidor, via [InfoMoney](https://www.infomoney.com.br/?p=169137)). Entrada nova na base: IPVA 2027 em Minas, com datas, descontos e multa ([Agência Minas](https://www.agenciaminas.mg.gov.br/noticia/ipva-2027-governo-de-minas-divulga-valores-e-datas-de-vencimento-do-imposto)).
