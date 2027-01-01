@@ -12,3 +12,7 @@ Gastos do grupo em tempo real: quanto cada um tem, quanto todos têm e com o que
 - `public/icones`: símbolos dos gastos
 
 Rodar: `bun index.tsx` (porta 3000)
+
+## App Android
+
+`android/` tem o código do app (abre o site em tela cheia pelo Chrome). `android/montar.sh` monta e assina; a chave de assinatura fica fora do repositório. O arquivo pronto é servido em `/rubrum-finance.apk`.

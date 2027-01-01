@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app">Rubrum Finance</string>
+  <string name="site">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://rubrum-duo-production.up.railway.app\" } }]</string>
+  <color name="fundo">#FF000000</color>
+  <style name="Abertura" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@drawable/abertura</item>
+    <item name="android:statusBarColor">@color/fundo</item><item name="android:navigationBarColor">@color/fundo</item>
+  </style>
+</resources>
