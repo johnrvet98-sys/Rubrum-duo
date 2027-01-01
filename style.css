@@ -148,3 +148,6 @@ section.b0{border-top:1px solid var(--s2);padding-top:26px;display:grid;gap:14px
 @media print{:root,:root[data-theme]{--bg:#fff;--s1:#fff;--s2:#eee;--line:#ccc;--ink:#111;--mut:#555;--bone:#9b8f80;color-scheme:light}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}header .ib,#add,#rb,#rp,#ft,.seg,.acts,.per .ib,#toast{display:none!important}header{position:static}main{padding-bottom:0}}
 /* Último ano: meses já enviados e os que faltam */
 .yr{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:379px){.yr{grid-template-columns:repeat(3,minmax(0,1fr))}}.yr li{display:grid;grid-template-columns:auto 1fr;column-gap:7px;align-items:center;padding:10px;border-radius:var(--r);background:var(--s1);border:1px dashed var(--line);color:var(--mut)}.yr li i{grid-row:span 2;font-size:20px}.yr b{font-weight:600;line-height:1.2}.yr span{font-size:13px;line-height:1.2}.yr .on{border:1px solid var(--s2);background:var(--s2);color:inherit}.yr .on i{color:var(--acc)}
+
+/* R.U.B: o que foi ensinado */
+.mm .row{padding:10px 0}.mm .row>i{font-size:22px;color:var(--mut)}.mm b{overflow-wrap:anywhere}

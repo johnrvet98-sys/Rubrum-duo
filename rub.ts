@@ -49,7 +49,7 @@ export function rub(BASE: any[]) {
     const guess = it.guess ? it.used ? ` Contei ${R(p)}, o que costuma custar nos seus lançamentos.` : ` Contei ${R(p)}, que é um chute; me diga o preço certo e eu refaço.` : "", launch = { cat, amount: p, descr: it.descr };
     const lim = food ? n.lim : app.budgets[cat] || (A.refs.find((r: any) => r.k === cat || r.cat === cat)?.r ?? 0), used = food ? n.oS : n.spent[cat] || 0, left = lim - used, over = lim > 0 && pay > left;
     const order = Math.max(n.ticket, 2500), skip = Math.max(1, Math.ceil(pay / order)), comp = skip <= 4 ? `deixe de pedir comida ${skip === 1 ? "uma vez" : `${skip} vezes`} ${until}` : `corte lanches, lazer e compras ${until}`;
-    const own = app.own !== null && A.group && pay > app.own && pay <= n.B ? ` O seu saldo sozinho não cobre: combine com ${app.others} antes.` : "", line = { from: n.free, to: after, until };
+    const own = app.own !== null && A.group && pay > app.own && pay <= n.B ? ` O seu saldo sozinho não cobre: combine com ${app.others} antes.` : "", line = { from: n.free, to: after, until }, later = n.inc ? `a gente revê no dia ${Number(n.inc.date.slice(8))}, quando ${n.inc.amount ? `entrarem os ${R(n.inc.amount)}` : "entrar dinheiro"}` : "a gente revê quando entrar dinheiro", more = n.inc ? undefined : ["Ainda vou receber"];
     if (it.parts > 1) {
       const end = it.parts, share = n.M ? pay / n.M : 1;
       if (after < 0 || share > 0.15) return say("stop", "Melhor não assumir essa parcela", `São ${end} vezes de ${R(pay)}, ${R(p)} no total. ${after < 0 ? `O que está livre ${until} não cobre nem a primeira.` : `Sozinha, ela levaria ${Math.round(share * 100)}% da renda todo mês.`}${guess}`, { line });
@@ -71,8 +71,8 @@ export function rub(BASE: any[]) {
       return say("go", "Pode comprar", `Cabe sem apertar o resto do mês.${own}${guess}`, { line, launch });
     }
     // Desejos
-    if (n.free < 0 || A.level === "stop") return say("stop", "Hoje é melhor evitar", `${n.B < 0 ? "O saldo está no vermelho" : "O que tem já está comprometido com as contas"} ${until}. ${food ? "Que tal fazer algo em casa? " : ""}Anote a vontade e a gente revê quando entrar dinheiro.${guess}`, { line: null });
-    if (pay > n.free) return say("stop", "Melhor evitar", `Custa ${R(pay)} e, tirando o que já está reservado, ${g("vocês têm", "você tem")} ${n.free >= 500 ? `cerca de ${about(n.free)}` : "quase nada"} livre ${until}.${guess}`, { line });
+    if (n.free < 0 || A.level === "stop") return say("stop", "Hoje é melhor evitar", `${n.B < 0 ? "O saldo está no vermelho" : "O que tem já está comprometido com as contas"} ${until}. ${food ? "Que tal fazer algo em casa? " : ""}Anote a vontade e ${later}.${guess}`, { line: null, chips: more });
+    if (pay > n.free) return say("stop", "Melhor evitar", `Custa ${R(pay)} e, tirando o que já está reservado, ${g("vocês têm", "você tem")} ${n.free >= 500 ? `cerca de ${about(n.free)}` : "quase nada"} livre ${until}.${n.inc ? ` Se der para esperar, ${later}.` : ""}${guess}`, { line, chips: more });
     if (pay > n.M * 0.5 || pay > n.free * 0.6) return say("slow", "Dá, mas não compre hoje", `${R(pay)} leva quase tudo o que está livre ${until}. Espere alguns dias, compare preços e veja se dá para juntar antes.${own}${guess}`, { line, launch });
     if (over) return say("slow", pay <= 1500 ? "Dá, mas com moderação" : "Melhor maneirar", `${food ? "Os lanches" : "Os gastos desse tipo"} já somam ${R(used)} neste mês, e a meta é ficar perto de ${about(lim)}. ${food ? "Se for hoje, pule o próximo pedido." : "Se não for urgente, deixe para o mês que vem."}${own}${guess}`, { line, launch });
     if (!food && pay > Math.max(n.M * 0.05, 15000)) return say("slow", "Cabe, mas espere 24 horas", `Não aperta o mês. Como não é uma compra pequena, durma com a ideia: se amanhã ainda fizer sentido, compre.${own}${guess}`, { line, launch });
@@ -102,6 +102,47 @@ export function rub(BASE: any[]) {
     return { ...d, level, title, text: bits.join(" "), med: { name: m.name, sub: m.sub, pack: m.pack, price: m.price, save }, line: level === d.level ? d.line : null, launch: { cat: "saude", amount: it.total || 0, descr: m.name }, hold: { ...it, med: m }, chips: !doctor && (rx || wait) ? ["Foi receitado"] : undefined, src: ["Lista de preços da Anvisa (CMED), julho de 2026", "https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos"] };
   }
 
+  // ── O que a pessoa ensina: dinheiro que vai entrar, contas com dia certo, lembretes e respostas ──
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, WD = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+  const DAYW = new RegExp(`\\b(hoje|amanha|depois de amanha|dia \\d{1,2}|\\d{1,2}\\/\\d{1,2}|(ate|na|no|proxima?|essa|nessa|esta|nesta)?\\s*(${WD.join("|")})(-feira| feira)?|semana que vem|proxima semana|fim do mes|final do mes|mes que vem|proximo mes|(daqui|em) a? ?\\d+ dias|(5|5o|quinto) dia util)\\b`);
+  function when(t: string, today: string): string {
+    const n = new Date(today + "T12:00:00"), at = (k: number) => { const d = new Date(n); d.setDate(d.getDate() + k); return iso(d); }, y = n.getFullYear(), m = n.getMonth(), d = n.getDate(), fit = (mo: number, day: number) => iso(new Date(y, mo, Math.min(day, new Date(y, mo + 1, 0).getDate()), 12)); let x: any;
+    if (/depois de amanha/.test(t)) return at(2); if (/\bamanha\b/.test(t)) return at(1);
+    if ((x = t.match(/\b(\d{1,2})\/(\d{1,2})\b/)) && +x[1] >= 1 && +x[1] <= 31 && +x[2] >= 1 && +x[2] <= 12) { const r = new Date(y, +x[2] - 1, +x[1], 12); return iso(iso(r) < today ? new Date(y + 1, +x[2] - 1, +x[1], 12) : r); }
+    if (/\b(5|5o|quinto) dia util/.test(t)) { for (let k = 0; k < 2; k++) { let c = 0; for (let i = 1; i < 16; i++) { const r = new Date(y, m + k, i, 12), w = r.getDay(); if (w && w < 6 && !(r.getMonth() === 0 && i === 1)) c++; if (c === 5) { if (iso(r) >= today) return iso(r); break; } } } }
+    if ((x = t.match(/\bdia (\d{1,2})\b/)) && +x[1] >= 1 && +x[1] <= 31) return fit(m + (+x[1] < d || /(mes que vem|proximo mes)/.test(t) ? 1 : 0), +x[1]);
+    if ((x = t.match(/\b(?:daqui|em) a? ?(\d+) dias/))) return at(Math.min(60, +x[1])); if (/semana que vem|proxima semana/.test(t)) return at(7);
+    if (/(fim|final) do mes/.test(t)) return fit(m, 31); if (/mes que vem|proximo mes/.test(t)) return fit(m + 1, 1);
+    const w = WD.findIndex((k) => new RegExp(`\\b${k}\\b`).test(t)); if (w >= 0 && !/segunda vez|quarta vez|terca parte|quinta vez/.test(t)) return at((w - n.getDay() + 7) % 7 || 7);
+    return /\bhoje\b/.test(t) ? today : "";
+  }
+  // Valor sem confundir com a data
+  const worth = (t: string) => { const l = money(t.replace(/\b\d{1,2}\/\d{1,2}\b|\b(5|5o|quinto) dia util|\bdia \d{1,2}\b/g, " ")); return (l.find((x) => x.sure) || l[0])?.v || 0; };
+  const MONTHLY = /\b(todo mes|todos os meses|por mes|mensal|sempre|todo dia \d+|salario|recebo|recebemos|ganho|ganhamos|pago|pagamos|aluguel|aposentadoria|pensao|bolsa|mesada|vale)\b/;
+  const INC = /\b(vou|vamos|ainda|falta|falto|tenho|temos|preciso|so|devo|deve)\b.{0,24}\b(receber|cair|entrar)\b|\b(recebo|recebemos|ganho|ganhamos)\b|\b(meu|nosso|o|minha|a|do)\s+(salario|pagamento|adiantamento|aposentadoria|pensao|bolsa|mesada|comissao|decimo terceiro|13o?)\b|\b(cai|entra|cair|entrar)\b.{0,20}\b(dinheiro|salario|pagamento|na conta|dia \d|mais)|\bme (pagam|paga|pagar|pagarem|deve|devem)\b|\bsalario\b/;
+  const BILL = /\b(pago|pagamos|tenho que pagar|temos que pagar|tenho de pagar|preciso pagar|falta pagar|falta a? ?conta|vence|vencem|vai vencer|ainda vem|ainda tem)\b/;
+  const ASKS = /\b(quanto|quando|qual|quais|como|onde|por que|porque|sera|posso|podemos|da pra|da para|vale a pena|o que)\b/;
+  const STOPW = /^(a|o|e|de|da|do|um|uma|eu|me|que|se|no|na|em|pra|para|por|com|os|as|ta|to|esta|estou|voce|vc|isso|esse|essa|meu|minha|mas|ja|vou|sobre|quando|disser|como|qual|quais|quanto|nos|ele|ela|foi|ser|ter|tem|tenho)$/;
+  const wordsOf = (s: string) => [...new Set(plain(s).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w && !STOPW.test(w)).map((w) => (w.length > 4 ? w.slice(0, 5) : w)))];
+  function learned(app: any, t: string, min: number) { let best: any = null, top = 0; const a = wordsOf(t); if (!a.length) return null; for (const m of app.mems || []) if (m.kind === "resposta") { const b = wordsOf(m.ask), c = a.filter((w) => b.includes(w)).length, s = (2 * c) / (a.length + b.length || 1); if (s > top) { top = s; best = m; } } return top >= min ? best : null; }
+  const day2 = (s: string) => `${s.slice(8)}/${s.slice(5, 7)}`;
+  function teach(app: any, h: any, then: any): any {
+    const R = (v: number) => app.brl(v).replace(/,00$/, ""), inc = h.kind === "renda", hold = { teach: h, then };
+    if (!h.amount) return { ...say("ask", inc ? "Quanto vai entrar?" : `Quanto é ${h.text ? `: ${h.text.toLowerCase()}` : "essa conta"}?`.replace(" :", ":"), inc ? `Me diga o valor${h.date ? "" : " e o dia"}, como “2000 no dia 5”. Eu guardo e refaço as contas.` : "Me diga o valor que eu deixo separado."), hold };
+    if (!h.date) return { ...say("ask", inc ? "Que dia entra?" : "Vence que dia?", `${R(h.amount)}, anotado. Diga o dia, como “dia 5”, “sexta” ou “amanhã”.`), hold, chips: inc ? ["Quinto dia útil", "Fim do mês", "Não sei o dia"] : ["Dia 5", "Dia 10", "Fim do mês"] };
+    return { ...say("info", "Anotado", ""), save: [{ kind: h.kind, text: h.text || (inc ? "Dinheiro que vai entrar" : "Conta"), amount: h.amount, date: h.date, every: h.every ? 1 : 0 }], then };
+  }
+  // Depois de guardar: confirma e refaz a conta que estava em aberto
+  function after(app: any, save: any[], then: any) {
+    const R = (v: number) => app.brl(v).replace(/,00$/, ""), s = save[0];
+    if (s.kind === "resposta") return say("chat", "Aprendi", `Quando perguntarem “${app.esc(s.ask)}”, eu respondo isso. Vale só para você.`, { chips: ["O que você sabe?"] });
+    if (s.kind === "nota") return say("chat", "Guardei", `“${app.esc(s.text)}”. Pergunte “o que você sabe?” quando quiser rever ou apagar.`, { chips: ["O que você sabe?"] });
+    const inc = s.kind === "renda", l = save.map((x) => `${R(x.amount)} ${x.every ? `todo dia ${Number(x.date.slice(8))}` : `no dia ${day2(x.date)}`}`).join(" e "), head = inc ? `Anotei que ${save.length > 1 || s.amount >= 200 ? "entram" : "entra"} ${l}.` : `Anotei ${app.esc(s.text).toLowerCase()}: ${l}.`, chips = s.every || save.length > 1 ? ["O que você sabe?"] : ["É todo mês"], hold = { taught: s, then };
+    if (app.A.level === "ask") return { ...say("ask", "Anotado", `${head} Agora só falta o seu saldo de hoje.`, { fix: true }), hold };
+    if (then) { const d: any = then.cat === "saude" ? null : decide(app, then); if (d) return { ...d, text: `${head} ${d.text}`, chips: d.chips || chips, hold: { ...then, taught: s } }; }
+    return { ...say(app.A.level, app.A.title, `${head} ${app.A.text}`), chips, hold };
+  }
+
   function reply(text: string, app: any, last: any, med: any): any {
     const t = plain(text).replace(/[!?]+/g, " ").replace(/\s+/g, " ").trim(), A = app.A, brl = app.brl, R = (v: number) => brl(v).replace(/,00$/, ""), g = (a: string, b: string) => (A.group ? a : b);
     // Vida vem antes de dinheiro
@@ -112,8 +153,52 @@ export function rub(BASE: any[]) {
     if (/^(oi|ola|opa|e ai|bom dia|boa tarde|boa noite|eai|hey|oii+)\b.{0,12}$/.test(t)) return say("chat", `Oi, ${app.name}!`, `Eu sou a R.U.B. ${A.level === "ask" ? "Me conte seu saldo e eu começo a ajudar." : `${A.title}. Me diga o que está pensando em comprar.`}`, { chips: ["Posso pedir um lanche?", "Resumo do mês"] });
     if (/^(obrigad[oa]?|valeu|vlw|brigad|show|perfeito|blz|beleza|ok|certo|entendi|legal)\b.{0,20}$/.test(t)) return say("chat", "Por nada!", "Estou aqui quando precisar decidir uma compra.");
     if (/\b(quem e voce|quem e vc|o que voce faz|o que vc faz|seu nome|como funciona|me ajuda|ajuda$|voce e (uma )?ia)\b/.test(t)) return say("chat", "Eu sou a R.U.B", "Leio o saldo, os gastos e os extratos do app e digo se uma compra cabe, se é melhor esperar ou onde compensar. Também procuro remédios na lista da Anvisa e explico dinheiro sem complicar. Posso errar: sobre saúde, vale o médico ou o farmacêutico.", { chips: ["Vou comer uma empada", "Onde gasto mais?", "Como sair das dívidas?"] });
+    // ── Ensinar e lembrar ──
+    const today = app.today, mems: any[] = app.mems || [], h0 = last?.hold, open = h0 && !h0.teach && !h0.ask && h0.cat && last.level !== "go" ? h0 : h0?.then || null, q0 = /\?/.test(text) || ASKS.test(t);
+    if (/^(o que (voce|vc) (sabe|lembra|aprendeu|guardou)|o que eu (te )?(ensinei|contei)|suas? (memorias?|anotacoes)|mostra(r)? (o que aprendeu|suas anotacoes))/.test(t)) return mems.length ? say("chat", "O que eu aprendi com você", "Toque na lixeira para eu esquecer.", { mems: true }) : say("chat", "Ainda não me ensinaram nada", "Conte, por exemplo, “recebo 2000 todo dia 5” ou “pago 900 de aluguel dia 10”. Eu guardo e uso nas contas.");
+    if (h0?.ask) { if (/^(cancela\w*|deixa( pra la)?|nada|esquece|nao)$/.test(t)) return say("chat", "Tudo bem", "Não guardei nada."); return { ...say("chat", "", ""), save: [{ kind: "resposta", ask: h0.ask, text: text.trim() }] }; }
+    if (h0?.taught && /^(e |isso e |sim,? )?(todo mes|todos os meses|mensal|sempre)$/.test(t)) return { ...say("info", "", ""), save: [{ ...h0.taught, every: 1 }] };
+    if (h0?.teach) {
+      const h = { ...h0.teach }, day = when(t, today), v = worth(t), bare = t.match(/^(no |pelo |la pelo |acho que )?(dia )?(\d{1,2})$/);
+      if (/^(cancela\w*|deixa( pra la)?|nada|esquece)$/.test(t)) return say("chat", "Tudo bem", "Não guardei nada.");
+      if (h.amount && !h.date && /\b(nao sei|sei la|nao tem dia|sem data|depende|talvez)\b/.test(t)) { const r = teach(app, { ...h, date: when("fim do mes", today) }, h0.then); return r; }
+      if (!h.amount && /\b(nao sei|sei la|depende)\b/.test(t)) return say("chat", "Sem problema", "Quando souber o valor, me conte. Por enquanto, conto só com o que já está no saldo.");
+      if (h.amount && !h.date && bare) return teach(app, { ...h, date: when("dia " + bare[3], today) }, h0.then);
+      if ((v && !h.amount) || (day && !h.date)) return teach(app, { ...h, amount: h.amount || v, date: h.date || day, every: h.every || MONTHLY.test(t) }, h0.then);
+    }
+    const tm = text.trim().match(/^(?:r\.?u\.?b\.?[, ]+)?(?:lembr[ae](?:-se)?|anot[ae]|guard[ae]|aprend[ae]|memoriz[ae]|grav[ae])\s*(?:a[ií]\s*)?(?:que|isso|:)?[\s:,]+(.{3,})$/i), qa = text.trim().match(/^quando (?:eu |algu[eé]m )?(?:te )?(?:disser|perguntar|falar|pedir)\s*[:,"“]*(.+?)["”]*\s*[,:]?\s*(?:voc[eê] |vc )?(?:responda|responde|diga|diz|fale)\s*(?:que)?\s*[:,"“]*(.+?)["”]*$/i);
+    if (qa) return { ...say("chat", "", ""), save: [{ kind: "resposta", ask: qa[1].trim(), text: qa[2].trim() }] };
+    if (/^(te ensinar|ensinar|quero te ensinar|aprende isso)/.test(t)) { const un = h0?.unknown; return un ? { ...say("ask", "Como eu deveria responder?", `Escreva a resposta para “${app.esc(un)}” e eu guardo.`), hold: { ask: un } } : say("chat", "Pode ensinar", "Conte um fato, como “recebo 2000 todo dia 5”, ou escreva “quando eu perguntar X, responda Y”. Para eu guardar um lembrete, comece com “lembra que”."); }
+    const got = /\b(recebi|recebemos hoje|caiu|entrou)\b/.test(t) && !q0;
+    if (got && !/\b(vou|ainda vai|ainda vou)\b/.test(t)) { const v = worth(t); return say("info", "Que bom! Quer lançar?", v ? `${R(v)} de entrada. Assim o saldo fica certo.` : "Lance o valor que entrou, e eu refaço as contas.", { launch: { kind: "in", cat: "renda", amount: v, descr: /salario/.test(t) ? "Salário" : "Recebido" } }); }
+    if (/\b(quando (eu |a gente |nos )?(recebo|recebemos|vou receber|vamos receber|cai|entra)|quanto (eu |a gente |ainda )?(vou|vamos|falta) receber|quantos dias (faltam|ate)|falta muito pra receber|quanto falta pra (eu )?receber)\b/.test(t)) { const l = mems.filter((m) => m.kind === "renda"), n = A.num; return l.length ? say("info", l.length > 1 ? "O que ainda vai entrar" : `${R(l[0].amount)} no dia ${day2(l[0].date)}`, l.length > 1 ? l.map((m) => `${R(m.amount)} no dia ${day2(m.date)}`).join("; ") + "." : "Já está nas minhas contas. Se mudar, me conte de novo.") : n?.pay ? say("info", `Por volta do dia ${Number(n.next.slice(8))}`, `Faltam ${n.wait} ${n.wait > 1 ? "dias" : "dia"}, pelo que já entrou antes.`) : { ...say("ask", "Ainda não sei", "Me diga quanto vai entrar e o dia, como “2000 no dia 5”."), hold: { teach: { kind: "renda", amount: 0, date: "", every: false }, then: open } }; }
+    const told = tm ? plain(tm[1]) : t, src = tm ? tm[1] : text, whoElse = /\b(ele|ela|namorad\w|marido|esposa|mozao|amor)\b/.test(told) || (app.otherNames || []).some((n: string) => n && new RegExp(`\\b${plain(n).split(" ")[0]}\\b`).test(told));
+    if (!/\b(visitas?|gente em casa|amig\w+|encomenda|pacote|entrega|familia|mensagem|ligacao|alta|nota|nao vou receber|nao recebo|nao ganho|nao vai entrar|nao cai)\b/.test(told) && !q0 && (INC.test(told) || (whoElse && /\b(recebe|ganha|vai receber|vai ganhar)\b/.test(told))) && !/\b(comprar|comer|pedir|gastei|comprei|gasto)\b/.test(told)) {
+      if (whoElse && !/\b(eu|meu|nos|nosso|gente)\b/.test(told)) return say("info", "Peça para contar na conta dele ou dela", "Cada um me conta o que vai receber na própria conta. Com “somar minha renda” ligado, eu já junto nas contas de vocês.");
+      const segs = told.split(/\s+e\s+(?:mais\s+)?(?=(?:r\$\s*)?\d)/).map((s) => ({ amount: worth(s), date: when(s, today) })), every = MONTHLY.test(told) && !/\bso (esse|este) mes\b/.test(told);
+      if (segs.length > 1 && segs.every((s) => s.amount && s.date)) return { ...say("info", "", ""), save: segs.map((s) => ({ kind: "renda", text: /salario/.test(told) ? "Salário" : "Dinheiro que vai entrar", ...s, every: every ? 1 : 0 })), then: open };
+      return teach(app, { kind: "renda", text: /salario/.test(told) ? "Salário" : "Dinheiro que vai entrar", amount: worth(told), date: when(told, today), every }, open);
+    }
+    const bd = when(told, today), bv = worth(told);
+    if (!q0 && BILL.test(told) && (bd || /falta|ainda|todo mes|vence/.test(told)) && !/\bhoje\b/.test(told) && (bv || bd)) {
+      const nm = src.replace(/\b(pago|pagamos|tenho (que|de) pagar|temos que pagar|preciso pagar|falta pagar|falta|vence[m]?|vai vencer|ainda (vem|tem)|todo m[eê]s|todo|no|na|de|do|da|o|a|dia|por m[eê]s|reais|r\$|uns)\b|r\$|[\d.,\/]+/gi, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+      return teach(app, { kind: "conta", text: nm ? nm[0].toUpperCase() + nm.slice(1) : "Conta", amount: bv, date: bd, every: MONTHLY.test(told) }, open);
+    }
+    if (tm) return { ...say("chat", "", ""), save: [{ kind: "nota", text: tm[1].trim() }] };
+    const own1 = learned(app, t, 0.85); if (own1) return say("chat", "", app.esc(own1.text), { mine: true });
+    // ── Conversa do dia a dia ──
+    if (/^(por ?que|porque|como assim|me explica|explica( melhor)?|nao entendi)( (isso|nao|sim|evitar|voce diz isso))?$/.test(t) && A.level !== "ask") { const n = A.num, l = Object.entries(n.need).filter(([, v]: any) => v >= 1500).sort((a: any, b: any) => b[1] - a[1]).slice(0, 4).map(([k, v]: any) => `${app.label(k).toLowerCase()} ${R(Math.round(v / 500) * 500)}`); return say("info", "A conta que eu fiz", `${g("Vocês têm", "Você tem")} ${R(n.B)}. Até o dia ${Number(n.next.slice(8))}, separei ${l.length ? l.join(", ") : "quase nada"}, mais 10% de folga. ${n.free > 0 ? `Sobram ${R(n.free)} livres.` : "Não sobra nada livre."} ${n.inc ? `Já contei que entram ${R(n.inc.amount)} no dia ${day2(n.inc.date)}.` : "Se ainda vai entrar dinheiro, me conte quanto e quando, que eu refaço."}`, { chips: n.inc ? undefined : ["Ainda vou receber"], hold: h0 }); }
+    if (/\b(ta errad\w|esta errad\w|nao e isso|errou|voce errou|nada a ver|nao foi isso|resposta errada)\b/.test(t)) return { ...say("chat", "Me ajude a acertar", "O que ficou errado: o saldo, um dinheiro que ainda vai entrar ou a minha resposta?"), chips: ["Ainda vou receber", "O saldo está errado", "Te ensinar"], hold: { ...(open || {}), unknown: last?.q || h0?.unknown } };
+    if (/\b(saldo (esta|ta) errado|corrigir (o )?saldo|mudar (o )?saldo|atualizar (o )?saldo)\b/.test(t)) return say("ask", "Vamos corrigir o saldo", "Informe quanto há na conta hoje.", { fix: true });
+    if (/\b(sobrou|sobra) do mes (passado|anterior)\b|\bsobrou do mes\b/.test(t)) return { ...say("ask", "Entendi, é a sobra do mês passado", "Ainda vai entrar dinheiro neste mês? Me diga quanto e o dia, como “2000 no dia 5”, e eu refaço as contas."), hold: { teach: { kind: "renda", amount: 0, date: "", every: false }, then: open } };
+    if (/\b(to|estou|tou|fiquei|estamos|tamo) (sem dinheiro|sem grana|dur[oa]s?|lis[oa]s?|quebrad[oa]s?|sem nada|apertad[oa]s?|no vermelho)\b|\b(acabou o dinheiro|dinheiro acabou)\b/.test(t)) return { ...say("slow", "Vamos passar por isso", `Até entrar dinheiro, só comida, remédio e contas com risco de corte. ${A.num?.inc ? `No dia ${day2(A.num.inc.date)} entram ${R(A.num.inc.amount)}.` : "Me diga quando entra mais, que eu monto a conta até lá."}`), chips: A.num?.inc ? ["Como sair das dívidas?"] : ["Ainda vou receber", "Como sair das dívidas?"] };
+    if (/\b(to|estou|tou|ando|me sinto)\b.{0,12}\b(triste|ansios\w|estressad\w|cansad\w|preocupad\w|desanimad\w|mal)\b/.test(t)) return say("chat", "Sinto muito que esteja assim", "Dinheiro apertado pesa mesmo. Se quiser, olhamos uma coisa pequena de cada vez. E conversar com alguém de confiança ajuda mais do que qualquer conta.", { chips: ["Resumo do mês", "Quanto posso gastar?"] });
+    if (/^(tchau|ate mais|ate logo|ate amanha|falou|flw|fui)\b.{0,10}$/.test(t)) return say("chat", "Até mais!", "Se pensar em comprar alguma coisa, me chame antes.");
+    if (/^(nao|agora nao|depois|deixa pra la|nada|nada nao|esquece)$/.test(t) && !h0?.cat) return say("chat", "Tudo bem", "Quando quiser, é só chamar.");
+    if (/\b(quanto|o que)\b.*\b(gast\w+|saiu)\b.*\b(hoje|ontem|semana|mes passado)\b/.test(t) && app.spentIn && !thing(t)) { const k = /ontem/.test(t) ? "ontem" : /hoje/.test(t) ? "hoje" : /mes passado/.test(t) ? "mes" : "semana", s = app.spentIn(k), nm: any = { hoje: "hoje", ontem: "ontem", semana: "nos últimos 7 dias", mes: "no mês passado" }; return say("info", s.total ? `${R(s.total)} ${nm[k]}` : `Nada lançado ${nm[k]}`, s.top.length ? s.top.map((c: any) => `${c.name}: ${R(c.total)}`).join("; ") + "." : "Se gastou e não anotou, me conte, como “gastei 30 com lanche”."); }
+    if (/^(ainda )?(vou|vamos) receber( mais)?$/.test(t)) return teach(app, { kind: "renda", amount: 0, date: "", every: false }, open);
     // Continuação da conversa: preço corrigido, "foi receitado"
-    if (last?.hold) {
+    if (last?.hold?.cat) {
       const h = last.hold;
       if (only && price) return h.cat === "saude" ? medicine(app, { ...h, total: price }, h.med) : { ...decide(app, { ...h, total: price, each: h.parts > 1 ? Math.round(price / h.parts) : 0, guess: false }), hold: { ...h, total: price, guess: false } };
       if (/\b(foi receitad|receitad|o medico (passou|receitou|mandou)|a medica (passou|receitou)|tenho receita|com receita|medico pediu|^sim\b)/.test(t) && h.cat === "saude" && h.med) return medicine(app, { ...h, doctor: true }, h.med);
@@ -143,7 +228,8 @@ export function rub(BASE: any[]) {
     if (x) return buy(x);
     if (price && ACT.test(t)) return buy({ cat: "outros", price: 0, ess: false, word: text.replace(/.*\b(comprar|pagar|gastar|assinar)\b\s*/i, "").replace(/\b(de|por)?\s*r?\$?\s*[\d.,]+.*$/i, "").trim().slice(0, 30) || "Compra" });
     if (k) return base(k, "info");
-    return say("chat", "Ainda não sei responder isso", "Me diga o que quer comprar e o preço, como “tênis de 250 reais”, ou pergunte sobre dívida, reserva, cartão, remédio ou os gastos do mês.", { chips: ["Quanto posso gastar?", "Tênis de 250 reais", "Como montar a reserva?"] });
+    const own2 = learned(app, t, 0.6); if (own2) return say("chat", "", app.esc(own2.text), { mine: true });
+    return { ...say("chat", "Essa eu ainda não aprendi", "Você pode me ensinar: toque abaixo e escreva a resposta. Ou me diga o que quer comprar, quanto vai receber ou que conta vai vencer.", { chips: ["Te ensinar", "Ainda vou receber", "Quanto posso gastar?"], unknown: true }), hold: { ...(open || {}), unknown: text.trim() } };
 
     function cut(w?: string) { const s = (w || "").replace(/^(pedir|comprar) (um |uma )?/, ""); const at = plain(text).indexOf(s), o = at >= 0 && plain(text).length === text.length ? text.slice(at, at + s.length) : s; return o ? o[0].toUpperCase() + o.slice(1) : ""; }
     function item(i: any) {
@@ -161,5 +247,5 @@ export function rub(BASE: any[]) {
     function base(k: any, level: string) { return say(level, level === "slow" ? "Melhor evitar" : "", k[1], { src: k[2] }); }
     function topicSrc(w: string) { return topic(w)?.[2]; }
   }
-  return { reply, money, thing };
+  return { reply, money, thing, after, when };
 }

@@ -16,7 +16,9 @@ export function agente(q: any) {
   const S = (...k: string[]) => k.reduce((a, c) => a + (spent[c] || 0), 0), N = (...k: string[]) => k.reduce((a, c) => a + (count[c] || 0), 0), all = sum(now);
   const months = Object.keys(q.hist), H = (...k: string[]) => (months.length ? Math.round(months.reduce((a, m) => a + k.reduce((b, c) => b + (q.hist[m].out[c] || 0), 0), 0) / months.length) : 0);
   const incs = months.map((m) => q.hist[m].got).filter((v) => v > 0), usual = incs.length ? Math.round(incs.reduce((a, b) => a + b, 0) / incs.length) : 0, got = sum(q.ins.filter((t: any) => t.date.slice(0, 7) === m0 && t.date <= today));
-  const M = Math.max(got, usual); // renda do mês: a que entrou ou, antes do pagamento, a de costume
+  // O que a pessoa contou à R.U.B: dinheiro que ainda vai entrar e contas com dia certo
+  const told = (q.expect || []).filter((e: any) => e.date >= today && e.date <= plus(today, 45)), incE = told.filter((e: any) => e.kind === "renda"), billE = told.filter((e: any) => e.kind === "conta"), big = [...incE].sort((a, b) => b.amount - a.amount || (a.date < b.date ? -1 : 1))[0], has0 = Math.max(got, usual);
+  const M = Math.max(got + sum(incE.filter((e: any) => e.date.slice(0, 7) === m0)), usual, sum(incE)); // renda do mês: a que entrou ou, antes do pagamento, a de costume
 
   // ── Referência: parte da despesa das famílias em cada tipo (IBGE, POF 2024-2025; gasolina: peso no IPCA de 2027; pet: Serasa) ──
   // Três faixas de renda mensal da família: até 2 salários mínimos, média do país e acima de 25
@@ -31,28 +33,32 @@ export function agente(q: any) {
     return { k, cat: k === "fora" ? "delivery" : k, name: NAME[k], v, r, share: share(k), from: v === h && h ? "média dos últimos meses" : pace && !h ? "ritmo deste mês" : "neste mês", level: !v ? "none" : x < 0.8 ? (h || d >= 15 ? "low" : "none") : x <= 1.3 ? "ok" : x <= 1.6 ? "high" : "top" };
   }).filter((r) => r.v || r.k === "mercado" || r.k === "fora") : [];
 
-  if (!M && !q.known) return { level: "ask", title: "Quanto vocês têm para o mês?".replace("vocês têm", g("vocês têm", "você tem")), text: `Com o seu saldo e o que você recebe, eu digo todo dia se dá para pedir um lanche ou se é hora de segurar.`, cards, refs, free: null };
+  if (!has0 && !q.known) return { level: "ask", title: "Quanto vocês têm para o mês?".replace("vocês têm", g("vocês têm", "você tem")), text: `Com o seu saldo e o que você recebe, eu digo todo dia se dá para pedir um lanche ou se é hora de segurar.`, cards, refs, free: null };
 
   // ── Até quando o dinheiro precisa durar ──
   const pays = q.ins.filter((t: any) => t.cat === "renda" && t.date <= today && t.date >= plus(today, -95)).sort((a: any, b: any) => b.amount - a.amount), main = pays[0];
   let next = "", pay = false;
   if (main) { const pd = Number(main.date.slice(8)), paid = pays.some((t: any) => t.date.slice(0, 7) === m0 && t.amount >= main.amount * 0.5), y = Number(today.slice(0, 4)), mo = Number(today.slice(5, 7)) + (paid || pd <= d ? 1 : 0), t = new Date(y, mo - 1, Math.min(pd, new Date(y, mo, 0).getDate()), 12); next = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; pay = true; }
   else next = plus(today, len - d + 1);
+  // O que foi contado vale mais que o palpite pelo histórico
+  if (big && (!main || big.date < next || big.amount >= main.amount * 0.5)) { next = big.date; pay = true; }
   const wait = Math.max(1, days(today, next)), when = pay ? `dia ${Number(next.slice(8))}` : "o fim do mês", until = pay ? `até entrar dinheiro de novo, por volta do dia ${Number(next.slice(8))}` : "até entrar mais dinheiro";
 
   // ── O que ainda precisa ser pago antes disso ──
-  const uses = (k: string) => S(k) > 0 || H(k) > 0, need: any = {}, B = q.known ? q.balance : M - all;
+  const uses = (k: string) => S(k) > 0 || H(k) > 0, need: any = {}, B = q.known ? q.balance : has0 - all;
   for (const k of ["casa", "mercado", "gasolina", "saude", "pet", "padaria", ...SUBS]) {
     const fixed = k === "casa" || SUBS.includes(k), last = fixed ? q.outs.filter((t: any) => t.cat === k && t.date.slice(0, 7) < m0).sort((a: any, b: any) => (a.date < b.date ? 1 : -1))[0] : null, later = fixed && next.slice(0, 7) === m0 && (!last || last.date.slice(8) >= next.slice(8)), exp = q.budgets[k] || H(k) || (k === "mercado" || (k === "gasolina" && uses(k)) ? ref(k) : 0), rest = Math.max(0, exp - S(k));
     // Mercado e gasolina continuam fazendo falta mesmo depois de passar do valor de costume
-    need[k] = fixed ? (later ? 0 : rest) : k === "mercado" || k === "gasolina" ? Math.round(Math.max(Math.min(rest, (exp * wait) / 30 + rest * 0.3), (exp * wait * 0.5) / 30)) : Math.round(Math.min(rest, (exp * wait) / 30));
+    need[k] = fixed ? (later ? 0 : rest) : k === "mercado" || k === "gasolina" ? big ? Math.round((exp * wait) / 30) : Math.round(Math.max(Math.min(rest, (exp * wait) / 30 + rest * 0.3), (exp * wait * 0.5) / 30)) : Math.round(Math.min(rest, (exp * wait) / 30));
   }
-  const reserve = Object.values(need).reduce((a: any, b: any) => a + b, 0) as number, free = Math.round(B - reserve * 1.1); // 10% de folga: a gente esquece gastos ao prever o mês
+  const due0 = sum(billE.filter((e: any) => e.date < next)), paidC = S("casa"); if (due0) need.casa = Math.max(need.casa, Math.min(due0, Math.max(0, sum(billE) - (billE.some((e: any) => e.date.slice(0, 7) === m0) ? paidC : 0))));
+  const coming = sum(incE.filter((e: any) => e.date < next));
+  const reserve = Object.values(need).reduce((a: any, b: any) => a + b, 0) as number, free = Math.round(Math.min(B, B + coming - reserve * 1.1)); // 10% de folga: a gente esquece gastos ao prever o mês
   const once = ["compras", "saude", "pet", "outros"], vary = now.filter((t: any) => t.cat !== "casa" && !SUBS.includes(t.cat)), rate = sum(vary.filter((t: any) => !once.includes(t.cat))) / d, proj = all + need.casa + rate * (len - d), over = d >= 7 && M > 0 && proj > M * 1.03;
 
   // ── Lanches: limite do mês e situação ──
   const oS = S(...OUT), oN = N(...OUT), oH = H(...OUT), lim = (q.budgets.delivery || 0) + (q.budgets.restaurante || 0) || (oH > ref("fora") ? Math.max(ref("fora"), Math.round(oH * 0.8)) : ref("fora")), ticket = oN ? Math.round(oS / oN) : 4500 * people;
-  const snack = Math.min(lim - oS, free * 0.25, ticket * 1.5), bad = B < 0 || free < 0, tight = !bad && (free < M * 0.06 || over || oS >= lim);
+  const snack = Math.min(lim - oS, free * 0.25, ticket * 1.5), bad = B < 0 || free < 0, tight = !bad && (free < M * 0.06 * (big ? Math.min(1, wait / 30) : 1) || over || oS >= lim);
   const orders = `${oN} ${oN > 1 ? "vezes" : "vez"}`, names = (k: string) => ({ casa: "contas da casa", mercado: "mercado", gasolina: "gasolina", saude: "saúde", pet: "pet", padaria: "padaria", spotify: "Spotify", crunchyroll: "Crunchyroll" } as any)[k];
   const due = Object.entries(need).filter(([, v]: any) => v >= 1500).sort((a: any, b: any) => b[1] - a[1]).slice(0, 3).map(([k, v]: any) => `${names(k)} (${about(v)})`), list = due.length > 1 ? due.slice(0, -1).join(", ") + " e " + due[due.length - 1] : due[0] || "";
   let level = "go", title = "", text = "";
@@ -106,5 +112,5 @@ export function agente(q: any) {
   const cost = months.length ? Math.round(months.reduce((a, m) => a + (Object.values(q.hist[m].out) as number[]).reduce((b, c) => b + c, 0), 0) / months.length) : 0;
   if (q.known && cost > 50000 && level !== "stop") { const n = B / cost; if (n < 3) add(28, "renda", "Reserva para imprevistos", `O saldo cobre ${n < 1 ? `cerca de ${Math.max(1, Math.round(n * 30))} dias` : `${n.toFixed(1).replace(".", ",")} meses`} de gastos. A meta recomendada é ter pelo menos 3 meses, ${about(cost * 3)}.`, ["Separe a reserva assim que receber, antes de gastar.", "reserva"]); }
   cards.sort((a, b) => b.w - a.w);
-  return { level, title, text, cards, refs, group, free, when, income: M, num: { B, M, free, reserve, need, lim, snack, proj, next, pay, wait, oS, oN, ticket, spent, count, cost, hist: Object.fromEntries(Object.keys(spent).map((k) => [k, H(k)])) } };
+  return { level, title, text, cards, refs, group, free, when, income: M, num: { B, M, free, reserve, need, lim, snack, proj, next, pay, wait, inc: big || null, oS, oN, ticket, spent, count, cost, hist: Object.fromEntries(Object.keys(spent).map((k) => [k, H(k)])) } };
 }

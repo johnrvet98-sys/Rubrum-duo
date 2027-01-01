@@ -35,6 +35,8 @@ CREATE INDEX IF NOT EXISTS prices_house ON prices(house); CREATE INDEX IF NOT EX
 CREATE TABLE IF NOT EXISTS stmts(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS past(id INTEGER PRIMARY KEY, stmt INTEGER NOT NULL, user INTEGER NOT NULL, date TEXT NOT NULL, name TEXT NOT NULL, cat TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, key TEXT NOT NULL, UNIQUE(user, key));
 CREATE TABLE IF NOT EXISTS rules(user INTEGER NOT NULL, name TEXT NOT NULL, cat TEXT NOT NULL, PRIMARY KEY(user, name));
+CREATE TABLE IF NOT EXISTS mems(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, kind TEXT NOT NULL, ask TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, amount INTEGER NOT NULL DEFAULT 0, date TEXT NOT NULL DEFAULT '', every INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS mems_user ON mems(user);
 CREATE TABLE IF NOT EXISTS receipts(tx INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS tx_user_date ON tx(user, date);`);
 // Gastos de tipos que saíram do app passam para Aleatório, com o mesmo nome e valor
@@ -154,6 +156,8 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
     return json({
       // Meses anteriores vindos dos extratos, somados por tipo: é daí que o agente tira o costume de cada um
       hist: ms.flatMap((m) => all("SELECT user, substr(date,1,7) AS m, cat, kind, sum(amount) AS total, sum(CASE WHEN name='Salário' THEN amount ELSE 0 END) AS sal FROM past WHERE user=? AND date>=date('now','start of month','-12 months') AND cat NOT IN ('fatura','guardado') AND (kind='out' OR ?) GROUP BY m, cat, kind", m.id, m.id === u.id || m.show_income ? 1 : 0)),
+      // O que cada um ensinou à R.U.B. Do grupo saem só as contas e, se a pessoa soma a renda, o que ela vai receber
+      mems: ms.flatMap((m) => all("SELECT id, user, kind, ask, text, amount, date, every FROM mems WHERE user=? AND (? OR kind='conta' OR (kind='renda' AND ?)) ORDER BY id", m.id, m.id === u.id ? 1 : 0, m.show_income ? 1 : 0)),
       ai: !!AI, me: u.id, email: u.email, people: ms.map((m) => ({ id: m.id, name: m.name, shares: !!m.show_income })),
       code: ms.length < MAX_PEOPLE ? one("SELECT code FROM houses WHERE id=?", u.house).code : null,
       budgets: Object.fromEntries(all("SELECT cat, amount FROM budgets WHERE user=?", u.id).map((x) => [x.cat, x.amount])), tx,
@@ -247,6 +251,20 @@ async function api(req: Request, path: string, server: any): Promise<Response> {
   const pastCat = (c: any) => { if (!Object.hasOwn(CATS, c) && !PAST_ONLY.includes(c)) throw new Fail("Escolha um tipo da lista."); return c as string; };
   // ── R.U.B ──
   if (path === "/med" && post) return json({ med: findMed(String(b.q || "").slice(0, 200), !!b.loose) });
+  if (path === "/mem" && post) {
+    const l = Array.isArray(b.list) ? b.list.slice(0, 5) : []; if (!l.length) throw new Fail("Nada para guardar.");
+    if (one("SELECT count(*) AS n FROM mems WHERE user=?", u.id).n > 300) throw new Fail("Minha memória encheu. Apague algo que não usa mais.");
+    db.transaction(() => { for (const m of l) {
+      const kind = String(m.kind); if (!["renda", "conta", "nota", "resposta"].includes(kind)) throw new Fail("Não entendi o que guardar.");
+      const num = kind === "renda" || kind === "conta", amount = num ? Number(m.amount) : 0, date = num ? goodDate(m.date) : ""; if (num && (!Number.isInteger(amount) || amount < 1 || amount > 1e10)) throw new Fail("Confira o valor.");
+      const txt = text(m.text, num ? 60 : 500, "Nada para guardar."), ask = kind === "resposta" ? text(m.ask, 200, "Falta a pergunta.") : "";
+      // Corrigir o que já foi contado: mesma pergunta, mesma conta ou o mesmo dinheiro
+      if (kind === "resposta") run("DELETE FROM mems WHERE user=? AND kind='resposta' AND ask=?", u.id, ask); else if (num) run("DELETE FROM mems WHERE user=? AND kind=? AND text=? AND (? OR substr(date,9)=substr(?,9))", u.id, kind, txt, kind === "conta" && txt !== "Conta" ? 1 : 0, date);
+      run("INSERT INTO mems(user,kind,ask,text,amount,date,every,created) VALUES(?,?,?,?,?,?,?,?)", u.id, kind, ask, txt, amount, date, m.every ? 1 : 0, Date.now());
+    } })();
+    announce(u); return json({ ok: true });
+  }
+  if (path === "/mem/remove" && post) { run("DELETE FROM mems WHERE id=? AND user=?", Number(b.id), u.id); announce(u); return json({ ok: true }); }
   if (path === "/rub" && post) {
     if (!AI) throw new Fail("A conversa livre não está ligada.", 404);
     limit("rub" + u.id, 20);

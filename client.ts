@@ -182,6 +182,19 @@ export function client(CATS: any, agente: any, RUB: any) {
     return l;
   }
   const tipCard = (t: any) => `<article class="tip ${t.good ? "good" : ""}">${badge(t.cat)}<div><b>${t.t}</b><p>${t.x}</p>${t.adv[0] ? `<p class="how">${ico("lightbulb")}<span>${t.adv[0]}</span></p>` : ""}<a class="sm mut" href="${SRC[t.adv[1]][1]}" target="_blank" rel="noopener">Fonte: ${SRC[t.adv[1]][0]}</a></div></article>`;
+  // O que foi ensinado, com a próxima data. Se o dinheiro daquele mês já foi lançado, passa para o mês seguinte
+  function soon(own = false) {
+    const l: any[] = [], t0 = today();
+    for (const m of S.mems || []) {
+      if (own && m.user !== S.me) continue; if (m.kind !== "renda" && m.kind !== "conta") { l.push(m); continue; }
+      let d = m.date; const dd = Number(m.date.slice(8)), on = (s: string) => { const z = month(s)[1]; return s.slice(0, 8) + String(Math.min(dd, Number(z.slice(8)))).padStart(2, "0"); };
+      if (m.every) while (d < t0) d = on(shift(d, 1));
+      const came = m.kind === "renda" && S.tx.some((t: any) => t.user === m.user && t.cat === "renda" && t.date <= t0 && t.date > plus(d, -12) && Math.abs(t.amount - m.amount) <= m.amount * 0.3);
+      if (came) { if (!m.every) { if (own) l.push({ ...m, done: true }); continue; } d = on(shift(d, 1)); }
+      if (d < t0) { if (own) l.push({ ...m, done: true }); continue; } l.push({ ...m, date: d });
+    }
+    return l;
+  }
   // ── Agente: junta os números do grupo (ou só os meus, se alguém não soma o saldo) e pede a análise ──
   function think() {
     const has = (p: any) => S.tx.some((t: any) => t.user === p.id && t.kind === "in"), group = others().length > 0 && S.people.every((p: any) => sees(p) && has(p)) && me().shares, ids = group ? S.people.map((p: any) => p.id) : [S.me], mine = (t: any) => ids.includes(t.user);
@@ -199,7 +212,7 @@ export function client(CATS: any, agente: any, RUB: any) {
       if (Object.keys(out).length) hist[k] = { out, got };
     }
     const known = S.people.filter((p: any) => ids.includes(p.id)).every(has);
-    return agente({ today: today(), d: +today().slice(8), len: +month(today())[1].slice(8), brl, group, people: ids.length, hist, known, balance: ids.reduce((a: number, id: number) => a + balance(id), 0), budgets: group ? {} : S.budgets, outs: outs().filter(mine), ins: S.tx.filter((t: any) => t.cat === "renda" && mine(t)) });
+    return agente({ expect: soon().filter((m: any) => ids.includes(m.user) && m.amount), today: today(), d: +today().slice(8), len: +month(today())[1].slice(8), brl, group, people: ids.length, hist, known, balance: ids.reduce((a: number, id: number) => a + balance(id), 0), budgets: group ? {} : S.budgets, outs: outs().filter(mine), ins: S.tx.filter((t: any) => t.cat === "renda" && mine(t)) });
   }
   const FACE: any = { go: ["thumbs-up", "Tranquilo"], slow: ["hand-palm", "Maneirar"], stop: ["warning-octagon", "Freio"], ask: ["chat-circle-dots", "Para começar"] };
   const agentBox = (A: any) => `<section class="ag ${A.level}" aria-label="R.U.B"><div class="rb"><img src="/logo.webp" alt="" width="40" height="40"><b>R.U.B</b><span class="st">${ico(FACE[A.level][0])}${FACE[A.level][1]}</span></div><h2>${A.title}</h2><p>${A.text}</p>${A.level === "ask" ? `<div class="acts"><button class="btn pri" data-fix>Informar saldo</button><button class="btn" data-new="in">Lançar o que recebi</button></div>` : ""}${page === "inicio" && A.level !== "ask" ? `<form id="ask"><input id="aq" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Pergunte à R.U.B" placeholder="Vou comer uma empada hoje"><button class="ib" type="submit" aria-label="Perguntar">${ico("paper-plane-right")}</button></form>` : ""}</section>`;
@@ -488,7 +501,8 @@ export function client(CATS: any, agente: any, RUB: any) {
   const LOG: any[] = [];
   function rubData() {
     const A: any = think(), mine = (t: any) => A.group || t.user === S.me, now = range(outs(), month(today())[0], today()).filter(mine), top = byCat(now).map((c) => ({ name: CATS[c.cat][0], total: c.total }));
-    return { A, brl, name: esc(me().name), budgets: S.budgets, own: balance(S.me), others: others().map((p: any) => esc(p.name)).join(" e "), top, total: sum(now), label: (c: string) => CATS[c][0],
+    const t0 = today(), spentIn = (k: string) => { const [a, z] = k === "hoje" ? [t0, t0] : k === "ontem" ? [plus(t0, -1), plus(t0, -1)] : k === "semana" ? [plus(t0, -6), t0] : month(shift(t0, -1)), l = range(outs(), a, z).filter(mine); return { total: sum(l), top: byCat(l).slice(0, 3).map((c) => ({ name: CATS[c.cat][0], total: c.total })) }; };
+    return { A, brl, esc, today: t0, spentIn, mems: soon(true).filter((m: any) => !m.done), otherNames: others().map((p: any) => p.name), name: esc(me().name), budgets: S.budgets, own: balance(S.me), others: others().map((p: any) => esc(p.name)).join(" e "), top, total: sum(now), label: (c: string) => CATS[c][0],
       // Preço de costume: o que já foi pago por algo com esse nome
       price: (w: string, cat: string) => { const k = plain(w).split(" ").pop()!.slice(0, 6), l = outs().filter((t: any) => t.cat === cat && k.length > 3 && plain(t.descr).includes(k)).slice(0, 5); return l.length ? Math.round(sum(l) / l.length) : 0; } };
   }
@@ -498,21 +512,25 @@ export function client(CATS: any, agente: any, RUB: any) {
     openRub(true); drawRub();
     const slot = LOG[LOG.length - 1]; let med = null, r: any;
     try { const cue = /rem[eé]dio|medicamento|farm[aá]cia|comprimido|receita|\dmg|\d mg/i.test(q) || (last?.hold?.cat === "saude" && !last.hold.med); med = (await call("/med", { q, loose: cue })).med; } catch { /* sem a lista, responde com o que sabe */ }
-    const app = rubData(); r = RUB.reply(q, app, last, med);
-    if (S.ai && r.level !== "care" && (r.level === "chat" || q.length > 60)) try {
-      const A = app.A, facts = [A.num ? `Saldo ${brl(A.num.B)}; livre até ${A.num.next}: ${brl(A.num.free)}; renda do mês ${brl(A.num.M)}; meta de lanches ${brl(A.num.lim)}, já gastos ${brl(A.num.oS)}` : "Saldo não informado", `Situação: ${A.title}. ${A.text}`, `Gastos do mês: ${app.top.map((c: any) => `${c.name} ${brl(c.total)}`).join(", ") || "nenhum"}`, r.level !== "chat" ? `RESPOSTA DAS CONTAS: ${r.title}. ${r.text}` : ""].join("\n");
+    let app = rubData(); r = RUB.reply(q, app, last, med);
+    // Aprendeu algo: guarda, recarrega os números e refaz a conta
+    if (r.save) { try { await call("/mem", { list: r.save }); await load(); app = rubData(); r = { ...RUB.after(app, r.save, r.then), q }; } catch (x: any) { r = { level: "chat", title: "Não consegui guardar", text: esc(x.message) }; } const m = LOG.find((x) => x === slot); if (m) { delete slot.wait; slot.r = r; } return drawRub(); }
+    r.q = q;
+    if (S.ai && r.level !== "care" && !r.hold?.teach && !r.hold?.ask && !r.mems && !r.mine && (r.level === "chat" || q.length > 60)) try {
+      const A = app.A, facts = [A.num ? `Saldo ${brl(A.num.B)}; livre até ${A.num.next}: ${brl(A.num.free)}; renda do mês ${brl(A.num.M)}; meta de lanches ${brl(A.num.lim)}, já gastos ${brl(A.num.oS)}` : "Saldo não informado", `Situação: ${A.title}. ${A.text}`, `O que a pessoa contou: ${app.mems.map((m: any) => (m.amount ? `${m.kind === "renda" ? "vai receber" : "vai pagar"} ${brl(m.amount)} em ${m.date}` : m.kind === "nota" ? m.text : "")).filter(Boolean).slice(0, 20).join("; ") || "nada"}`, `Gastos do mês: ${app.top.map((c: any) => `${c.name} ${brl(c.total)}`).join(", ") || "nenhum"}`, r.level !== "chat" ? `RESPOSTA DAS CONTAS: ${r.title}. ${r.text}` : ""].join("\n");
       const x = await call("/rub", { q, facts, log: LOG.slice(0, -2).map((m) => ({ me: m.me, t: m.t || `${m.r?.title}. ${m.r?.text}` })) }); if (x.text) r = { ...r, title: r.level === "chat" ? "" : r.title, text: esc(x.text) };
     } catch { /* fica com a resposta das contas */ }
     delete slot.wait; slot.r = r; drawRub();
   }
+  const memList = () => { const l = soon(true); return l.length ? `<div class="mm">${l.map((m: any) => `<div class="row">${ico(({ renda: "arrow-down-left", conta: "receipt", nota: "note", resposta: "chat-circle-dots" } as any)[m.kind])}<div><b>${esc(m.kind === "resposta" ? m.ask : m.text)}</b><span class="sm mut">${m.amount ? `${brl(m.amount)}, ${m.every ? `todo dia ${Number(m.date.slice(8))}` : shortYear(m.date)}${m.done ? ", já passou" : ""}` : m.kind === "resposta" ? esc(m.text) : "Lembrete"}</span></div><button class="ib" data-mem="${m.id}" aria-label="Esquecer ${esc(m.kind === "resposta" ? m.ask : m.text)}">${ico("trash")}</button></div>`).join("")}</div>` : `<p class="sm mut">Nada guardado.</p>`; };
   const bubble = (m: any, i: number) => {
     if (m.me) return `<p class="me">${esc(m.t)}</p>`; if (m.wait) return `<p class="an dots" aria-label="R.U.B está pensando"><i></i><i></i><i></i></p>`;
     const r = m.r, f = ({ go: ["thumbs-up", "Pode"], slow: ["hand-palm", "Com cuidado"], stop: ["hand-palm", "Evite"], care: ["heart", "Agora"] } as any)[r.level], now = i === LOG.length - 1;
-    return `<article class="an ag ${r.level}">${f ? `<span class="st">${ico(f[0])}${f[1]}</span>` : ""}${r.title ? `<h2>${r.title}</h2>` : ""}<p>${r.text}</p>${r.med ? `<div class="md"><b>${esc(r.med.name)}</b><span class="sm mut">${esc(r.med.sub)}${r.med.pack ? `. ${esc(r.med.pack)}` : ""}</span><span>Preço máximo por lei: <b>${brl(r.med.price)}</b></span>${r.med.save.map((s: string) => `<span class="ok">${ico("piggy-bank")}<span>${esc(s)}</span></span>`).join("")}</div>` : ""}
+    return `<article class="an ag ${r.level}">${f ? `<span class="st">${ico(f[0])}${f[1]}</span>` : ""}${r.title ? `<h2>${r.title}</h2>` : ""}<p>${r.text}</p>${r.mine ? `<span class="sm mut">Você me ensinou isso</span>` : ""}${r.mems ? memList() : ""}${r.med ? `<div class="md"><b>${esc(r.med.name)}</b><span class="sm mut">${esc(r.med.sub)}${r.med.pack ? `. ${esc(r.med.pack)}` : ""}</span><span>Preço máximo por lei: <b>${brl(r.med.price)}</b></span>${r.med.save.map((s: string) => `<span class="ok">${ico("piggy-bank")}<span>${esc(s)}</span></span>`).join("")}</div>` : ""}
       ${r.line && r.line.from > 0 ? `<p class="ln num">${brl(r.line.from)} ${ico("arrow-right")} <b class="${r.line.to < 0 ? "neg" : ""}">${brl(r.line.to)}</b><span class="sm mut">livre ${r.line.until}</span></p>` : ""}${r.call ? `<div class="acts">${r.call.map(([t, n]: any) => `<a class="btn pri" href="tel:${n}">${ico("phone")}${t}</a>`).join("")}</div>` : ""}${r.src ? `<a class="sm mut" href="${r.src[1]}" target="_blank" rel="noopener">Fonte: ${r.src[0]}</a>` : ""}
       ${now && (r.launch || r.fix || r.chips) ? `<div class="chs">${r.launch ? `<button data-put="${i}">${ico("plus-circle")}Lançar${r.launch.amount ? ` ${brl(r.launch.amount)}` : ""}</button>` : ""}${r.fix ? `<button data-fix>${ico("wallet")}Informar saldo</button>` : ""}${(r.chips || []).map((c: string) => `<button data-say="${esc(c)}">${c}</button>`).join("")}</div>` : ""}</article>`;
   };
-  const rubBody = () => (LOG.length ? LOG.map(bubble).join("") : `<div class="hi"><h2>Oi, eu sou a R.U.B</h2><p class="mut">Me conte o que pensa em comprar. Eu olho o que ${others().length ? "vocês têm" : "você tem"} e digo se dá.</p><div class="chs">${["Vou comer uma empada hoje", "Vou comprar um remédio", "Quanto posso gastar?", "Tênis de 250 reais", "Como sair das dívidas?"].map((c) => `<button data-say="${c}">${c}</button>`).join("")}</div><p class="sm mut">A conversa não fica salva. ${S.ai ? "As perguntas abertas e o resumo do mês passam pela Claude, da Anthropic. " : ""}Posso errar: sobre saúde, fale com médico ou farmacêutico.</p></div>`);
+  const rubBody = () => (LOG.length ? LOG.map(bubble).join("") : `<div class="hi"><h2>Oi, eu sou a R.U.B</h2><p class="mut">Me conte o que pensa em comprar. Eu olho o que ${others().length ? "vocês têm" : "você tem"} e digo se dá.</p><div class="chs">${["Vou comer uma empada hoje", "Vou comprar um remédio", "Ainda vou receber", "Quanto posso gastar?", "O que você sabe?"].map((c) => `<button data-say="${c}">${c}</button>`).join("")}</div><p class="sm mut">A conversa não fica salva, só o que você me ensinar. ${S.ai ? "As perguntas abertas e o resumo do mês passam pela Claude, da Anthropic. " : ""}Posso errar: sobre saúde, fale com médico ou farmacêutico.</p></div>`);
   // Bolinha: arrasta para os cantos, toca para abrir. O canto fica guardado neste aparelho.
   const BALL = 60, GAP = 16; let corner = "br", rubOn = false, rec: any = null;
   try { const c = localStorage.getItem("rub-canto") || ""; if (/^[tb][lr]$/.test(c)) corner = c; } catch { /* modo privado */ }
@@ -758,7 +776,8 @@ export function client(CATS: any, agente: any, RUB: any) {
     else if ("pick" in d && b.closest("main")) sheet({ cat: d.pick });
     else if (d.past) pastAct(d, b);
     else if (d.say) askRub(d.say);
-    else if (d.put) { const l = LOG[Number(d.put)].r.launch; sheet({ cat: l.cat, amount: l.amount, descr: l.descr }); }
+    else if (d.mem) { b.disabled = true; call("/mem/remove", { id: Number(d.mem) }).then(load).then(() => { drawRub(); toast("Esqueci", "trash"); }).catch((x) => { b.disabled = false; toast(x.message, "warning-circle"); }); }
+    else if (d.put) { const l = LOG[Number(d.put)].r.launch; sheet({ ...(l.kind ? { kind: l.kind } : {}), cat: l.cat, amount: l.amount, descr: l.descr }); }
     else if (d.bud) budgetSheet(d.bud);
     else if ("fix" in d) fixSheet();
     else if ("sum" in d) { try { await call("/me", { shares: true }); toast("Seu saldo entrou na soma"); await load(); } catch (x: any) { toast(x.message, "warning-circle"); } }
