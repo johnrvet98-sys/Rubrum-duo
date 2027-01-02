@@ -6,10 +6,10 @@ export function rub(BASE: any[], comandos: any) {
   const THINGS: [RegExp, string, number, string?][] = [
     [/\b(ifood|delivery|rappi|pedir comida|pedir um lanche|pedir lanche|pedir pizza|pedir uma pizza)/, "delivery", 50],
     [/\b(pizza|rodizio|churrascaria|sushi|japones|temaki|restaurante|jantar|almocar|almoco|jantar fora|barzinho|\bbar\b|balada)/, "restaurante", 55],
-    [/\b(hamburguer|burger|lanche|x[- ]?(tudo|salada|bacon|burguer)|mc ?donald|\bmc\b|bk\b|batata frita|combo)/, "restaurante", 35],
+    [/\b(hamburguer|burger|podrao|dogao|lanche|x[- ]?(tudo|salada|bacon|burguer)|mc ?donald|\bmc\b|bk\b|batata frita|combo)/, "restaurante", 35],
     [/\b(empadas?|coxinhas?|pastel|pasteis|salgados?|esfihas?|esfirras?|kibe|quibe|pao de queijo|tapioca|cachorro quente|hot ?dog|espetinhos?)\b/, "restaurante", 10],
     [/\b(acai|sorvetes?|picole|milk ?shake|doces?|bolo|brigadeiro|chocolate|brownie|sobremesa)\b/, "restaurante", 15],
-    [/\b(cafezinho|cafe|capuccino|suco|refri|refrigerante|agua de coco|energetico)\b/, "restaurante", 8], [/\b(cerveja|chopp?|vinho|drink|bebida)\b/, "restaurante", 30],
+    [/\b(cafezinho|cafe|capuccino|suco|refri|coca|coca[- ]cola|refrigerante|agua de coco|energetico)\b/, "restaurante", 8], [/\b(cerveja|chopp?|vinho|drink|bebida)\b/, "restaurante", 30],
     [/\b(padaria|pao|paes|pao frances|sonho de padaria)\b/, "padaria", 12, "e"], [/\b(mercado|supermercado|compras? do mes|sacolao|acougue|carne|arroz|feijao|leite|verduras?|frutas?|hortifruti|fralda)\b/, "mercado", 0, "e"],
     [/\b(gasolina|abastecer|combustivel|etanol|alcool|encher o tanque|diesel|posto)\b/, "gasolina", 0, "e"], [/\b(racao|areia do gato|veterinario|vacina do|pet ?shop|banho e tosa|banho no cachorro|petisco|brinquedo pro cachorro|coleira)\b/, "pet", 0, "e"],
     [/\b(remedios?|medicamentos?|farmacia|comprimidos?|antibiotico|pomada|xarope|colirio|anticoncepcional|vitaminas?|suplemento|antigripal)\b/, "saude", 0, "e"], [/\b(consulta|medico|dentista|exame|psicologo|terapia|oculos|fisioterapia|plano de saude)\b/, "saude", 0, "e"],
@@ -174,6 +174,16 @@ export function rub(BASE: any[], comandos: any) {
     // Ligação ou mensagem "do banco" vem antes de tudo que fala em receber ou pagar
     const BANK = /\b(banco|gerente|central|nubank|itau|bradesco|santander|caixa economica|da caixa|do inter|picpay|mercado pago)\b/;
     if ((/\b(ligou|ligaram|ligando|ligacao|mensagem|sms|torpedo)\b/.test(t) && BANK.test(t)) || (/\b(pediu|pediram|pedindo|pede|passei|dei|informei)\b.{0,25}\b(codigo|senha|token)\b/.test(t) && !/\b(wi-?fi|internet|portao|predio|grupo)\b/.test(t))) return base(topic("falsa central"), "slow", "Desligue, pode ser golpe");
+    // Pix por engano: quem recebeu não deve lançar como renda, e quem mandou não tem o MED
+    if (/\bpix\b/.test(t) && /\b(errad[oa]|engano|sem querer)\b/.test(t) && !/\b(golpe|valor errado|lancei|anotei)\b/.test(t)) return /\b(recebi|caiu|entrou|chegou|(me )?mandaram|me mandou|fizeram)\b/.test(t) ? base(topic("recebi pix errado"), "slow", "Não gaste e não faça outro Pix") : base(topic("pix errado"), "info", "Fale logo com quem recebeu");
+    // O outro gastou muito ou escondido: é conversa de casal, não compra
+    const mate = /\b(ele|ela|namorad[oa]|marido|esposa|mozao|meu amor)\b/.test(t) || (app.otherNames || []).some((n: string) => n && new RegExp(`\\b${plain(n).split(" ")[0]}\\b`).test(t)), hid = /\b(sem (me |nos )?(falar|avisar|contar|perguntar)|escondid[oa])\b/.test(t);
+    if (mate && !ms.length && /\b(gasta|gastando|gastou|compra|comprando|comprou)\b/.test(t) && (hid || (/\b(demais|muito|mto|mt|horrores)\b/.test(t) && !/\?/.test(text))) && !/\b(quanto|quem|eu|remedios?|racao)\b/.test(t)) return say("chat", "Conversem com calma", `${hid ? "Comece por como você se sentiu, sem acusar, e pergunte o motivo." : "Comece pelos números do app, sem acusar, e pergunte o que está pesando."} Combinem um valor livre para cada um, que ninguém precisa explicar, e um limite acima do qual os dois conversam antes de comprar.`, { chips: ["Resumo do mês", "Como dividir as contas?"] });
+    // Fatura alta ou que não dá para pagar
+    if (/\bfatura\b/.test(t) && !q0 && !ms.length) {
+      if (/\bnao (consigo|vou conseguir|vai dar|da|tenho como)\b.{0,12}\bpagar\b/.test(t)) return base(topic("rotativo"), "slow", "Não deixe só no mínimo");
+      if (/\b(alta|altissima|absurd[oa]|cara|carissima|susto|enorme|gigante)\b/.test(t)) return say("info", "Olhe linha por linha", "Procure compra que você não reconhece, assinatura esquecida e parcelas antigas. Se algo não for seu, conteste no app do banco. Pague o total se couber; se não couber, parcele a fatura em vez de pagar só o mínimo. Até a próxima, evite parcela nova.", { chips: ["Como fugir do rotativo?", "Onde gasto mais?"] });
+    }
     const cm = CMD(text, t, app, last); if (cm) return cm;
     const tm = text.trim().match(/^(?:r\.?u\.?b\.?[, ]+)?(?:lembr[ae](?:-se)?|anot[ae]|guard[ae]|aprend[ae]|memoriz[ae]|grav[ae])\s*(?:a[ií]\s*)?(?:que|isso|:)?[\s:,]+(.{3,})$/i), qa = text.trim().match(/^quando (?:eu |algu[eé]m )?(?:te )?(?:disser|perguntar|falar|pedir)\s*[:,"“]*(.+?)["”]*\s*[,:]?\s*(?:voc[eê] |vc )?(?:responda|responde|diga|diz|fale)\s*(?:que)?\s*[:,"“]*(.+?)["”]*$/i);
     if (qa) return { ...say("chat", "", ""), save: [{ kind: "resposta", ask: qa[1].trim(), text: qa[2].trim() }] };
