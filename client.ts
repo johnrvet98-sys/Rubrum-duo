@@ -404,8 +404,8 @@ export function client(CATS: any, agente: any, RUB: any) {
   }
   const foot = () => { const c = S.items.filter((i: any) => i.done).length; return `<div><span class="sm mut">${c} de ${S.items.length} no carrinho</span><span class="num">${brl(cartTotal())}</span></div><button class="btn pri" data-fin ${inCart().length ? "" : "disabled"}>Finalizar compra</button>`; };
   const lista = () => `<section style="display:grid;gap:14px"><form id="nf"><div class="addp"><input id="np" maxlength="50" autocomplete="off" enterkeyhint="done" placeholder="Nome do produto" aria-label="Nome do produto"><button class="btn pri" type="submit" aria-label="Colocar na lista">${ico("plus")}</button></div><p class="err" role="alert"></p></form><div id="sg"></div></section><section id="lb"></section><div id="ft"></div>`;
-  // Quem já foi pego desce para o fim
-  const listHtml = () => { const l = [...S.items].sort((a: any, b: any) => a.done - b.done || a.id - b.id); return l.length ? `<ul class="list">${l.map(itemRow).join("")}</ul>` : `<p class="empty">A lista está vazia. Escreva um produto ou toque em uma sugestão.</p>`; };
+  // O mais novo fica em cima, à vista de quem está digitando; quem já foi pego desce para o fim
+  const listHtml = () => { const l = [...S.items].sort((a: any, b: any) => a.done - b.done || b.id - a.id); return l.length ? `<ul class="list">${l.map(itemRow).join("")}</ul>` : `<p class="empty">A lista está vazia. Escreva um produto ou toque em uma sugestão.</p>`; };
   function drawList() {
     stale = false; $("#sg").innerHTML = suggest();
     $("#ft").innerHTML = S.items.length ? foot() : ""; $("#ft").hidden = !S.items.length; placeRub();
@@ -429,6 +429,8 @@ export function client(CATS: any, agente: any, RUB: any) {
     drawList();
     const add = async (name: string) => { await call("/list/add", { name }); await load(); };
     onForm($("#nf"), async () => { const el = $("#np"), v = el.value.trim(); if (!v) throw new Error("Escreva o nome do produto."); await add(v); el.value = ""; $("#sg").innerHTML = suggest(); el.focus(); });
+    // Arrastar a tela fecha o teclado, que escondia a lista
+    const np = $("#np"); let y0 = 0; $("main").ontouchstart = (e: any) => { y0 = e.touches[0].clientY; }; $("main").ontouchmove = (e: any) => { if (document.activeElement === np && e.target !== np && Math.abs(e.touches[0].clientY - y0) > 12) np.blur(); };
     $("#np").oninput = () => { $("#sg").innerHTML = suggest(); $("#nf .err").textContent = ""; };
     $("#sg").onclick = async (e: any) => { const b = e.target.closest("[data-np]"); if (!b) return; b.disabled = true; $("#np").value = ""; try { await add(b.dataset.np); } catch (x: any) { toast(x.message, "warning-circle"); } };
     $("#lb").onclick = async (e: any) => {

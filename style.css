@@ -121,7 +121,7 @@ span.bd i{font-size:calc(var(--z,44px)*.54)}
 .rv .bb{border-radius:50%}.rv .ck{width:40px;height:44px;display:grid;place-items:center;color:var(--ok);margin-right:-6px}.rv .ck i{font-size:28px}.rv.off{opacity:.5}.rv.off .ck{color:var(--mut)}.rv{gap:12px}
 /* lista de compras */
 .addp{display:flex;gap:10px}.addp input{flex:1;min-width:0}.addp .btn{padding:0 17px}
-#sg{display:grid;gap:8px}#sg .chips{max-height:140px;overflow:auto}#sg .chips button{display:inline-flex;align-items:center;gap:7px}#sg .chips i{font-size:15px}
+#sg{display:grid;gap:8px}main:has(#lb){padding-bottom:calc(190px + env(safe-area-inset-bottom))}#sg .chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;margin:0 -16px;padding:0 16px;scrollbar-width:none}#sg .chips::-webkit-scrollbar{display:none}#sg .chips button{flex:none;max-width:70vw;display:inline-flex;align-items:center;gap:7px}#sg .chips i{font-size:15px}
 .list{list-style:none;padding:0}
 .it{display:grid;grid-template-columns:44px minmax(0,1fr) 124px;gap:4px 10px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .it .ck{width:44px;height:44px;display:grid;place-items:center;margin-left:-6px;color:var(--mut)}.it .ck i{font-size:34px}.it.ok .ck{color:var(--ok)}
