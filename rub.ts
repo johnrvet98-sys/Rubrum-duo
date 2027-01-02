@@ -15,8 +15,9 @@ export function rub(BASE: any[], comandos: any) {
     [/\b(remedios?|medicamentos?|farmacia|comprimidos?|antibiotico|pomada|xarope|colirio|anticoncepcional|vitaminas?|suplemento|antigripal)\b/, "saude", 0, "e"], [/\b(consulta|medico|dentista|exame|psicologo|terapia|oculos|fisioterapia|plano de saude)\b/, "saude", 0, "e"],
     [/\b(aluguel|conta de luz|conta de agua|conta da luz|internet|condominio|iptu|boleto|gas de cozinha|botijao)\b/, "casa", 0, "e"],
     [/\b(cortar o cabelo|corte de cabelo|cabelo|barba|barbeiro|barbearia|manicure|unha|sobrancelha|progressiva|maquiagem|perfume|skincare)\b/, "beleza", 45],
-    [/\b(cinema|show|ingresso|teatro|parque|festa|viagem|viajar|hotel|passeio|praia|jogo|videogame|playstation|xbox|steam|streaming|assinar|assinatura|netflix|disney|hbo)\b/, "lazer", 50], [/\b(spotify)\b/, "spotify", 24], [/\b(crunchyroll)\b/, "crunchyroll", 20],
-    [/\b(tenis|sapato|roupa|blusa|camisa|camiseta|calca|vestido|bolsa|jaqueta|moletom|relogio|oculos de sol|celular|iphone|notebook|computador|tablet|televisao|\btv\b|fone|airpods|eletrodomestico|geladeira|sofa|movel|moveis|air ?fryer|shopee|shein|mercado livre|amazon|temu|aliexpress|livro|presente|brinquedo|console|cadeira|monitor)\b/, "compras", 0],
+    [/\b(viagem|viajar|hotel)\b/, "lazer", 0],
+    [/\b(cinema|show|ingresso|teatro|parque|festa|passeio|praia|jogo|videogame|steam|streaming|assinar|assinatura|netflix|disney|hbo)\b/, "lazer", 50], [/\b(spotify)\b/, "spotify", 24], [/\b(crunchyroll)\b/, "crunchyroll", 20],
+    [/\b(tenis|sapato|roupa|blusa|camisa|camiseta|calca|vestido|bolsa|jaqueta|moletom|relogio|oculos de sol|celular|iphone|galaxy|redmi|notebook|computador|tablet|televisao|\btv\b|fone|airpods|eletrodomestico|geladeira|sofa|movel|moveis|air ?fryer|shopee|shein|mercado livre|amazon|temu|aliexpress|livro|presente|brinquedo|console|playstation|ps ?[345]|xbox|cadeira|monitor)\b/, "compras", 0],
     [/\b(cachorro|cachorra|cadela|gatos?|gata|gatinho|meu pet|dog)\b/, "pet", 0, "e"],
     [/\b(uber|99|taxi|corrida|onibus|passagem|estacionamento)\b/, "outros", 20],
   ];
@@ -24,8 +25,10 @@ export function rub(BASE: any[], comandos: any) {
 
   const num = (a: string, b?: string, k?: string) => Math.round((Number(a.replace(/\./g, "")) + Number(b ? b.padEnd(2, "0") : 0) / 100) * (k ? 1000 : 1) * 100);
   const MONEY = /(r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(mil\b)?\s*(reais|real|contos?|pilas?|paus?|dinheiros?)?/g;
+  // "iPhone 15", "PS5" e "Galaxy A54" são modelo, não preço
+  const MODEL = /\b(iphone ?\d{1,2}|(playstation|ps|redmi|redmi note|xbox|galaxy|moto g) ?[as]?\d{1,2}|[as]\d{2})\b(?! *(mil|reais|real|contos?|pilas?|paus?)\b)/g;
   function money(t: string) {
-    const s = t.replace(/\b\d+(?:[.,]\d+)?\s*(mg|mcg|ml|g|kg|km|litros?|l|comprimidos?|capsulas?|horas?|h|dias?|mes(?:es)?|anos?|semanas?|%)\b/g, " # ").replace(/\bdia \d+\b/g, " # ").replace(/\b\d{1,2}\s*(x|vezes|parcelas)\b/g, " @ "), l: { v: number; sure: boolean }[] = [];
+    const s = t.replace(MODEL, " # ").replace(/\b\d+(?:[.,]\d+)?\s*(mg|mcg|ml|g|kg|km|litros?|l|comprimidos?|capsulas?|horas?|h|dias?|mes(?:es)?|anos?|semanas?|%)\b/g, " # ").replace(/\bdia \d+\b/g, " # ").replace(/\b\d{1,2}\s*(x|vezes|parcelas)\b/g, " @ "), l: { v: number; sure: boolean }[] = [];
     for (const m of s.matchAll(MONEY)) { const before = s.slice(0, m.index).trimEnd(), sure = !!(m[1] || m[3] || m[4] || m[5] || /\b(de|por|custa|custando|uns|e|vale|deu|foi|gastar|gastei|paguei|sao|saiu|tenho|recebo|ganho|ate|preco|valor|da|@)$/.test(before) || /@$/.test(before)); l.push({ v: num(m[2], m[3], m[4]), sure }); }
     return l.filter((x) => x.v > 0);
   }
@@ -176,6 +179,8 @@ export function rub(BASE: any[], comandos: any) {
     if ((/\b(ligou|ligaram|ligando|ligacao|mensagem|sms|torpedo)\b/.test(t) && BANK.test(t)) || (/\b(pediu|pediram|pedindo|pede|passei|dei|informei)\b.{0,25}\b(codigo|senha|token)\b/.test(t) && !/\b(wi-?fi|internet|portao|predio|grupo)\b/.test(t))) return base(topic("falsa central"), "slow", "Desligue, pode ser golpe");
     // Mensagem com link para pagar: antes de "recebi", que ofereceria lançar entrada
     if (/\b(sms|torpedo|mensagem|msg|e-?mail|whats\w*|zap)\b/.test(t) && /\blink\b/.test(t) && !/\b(mandei|enviei|convite)\b/.test(t)) return /\b(correios|encomenda|pacote)\b/.test(t) ? base(topic("correios"), "slow", "Não clique no link") : say("slow", "Não clique no link", "Pode ser golpe, mesmo que venha com o seu nome ou a placa do carro. Abra você mesmo o app ou o site oficial do banco, da loja ou do Detran e veja se a cobrança existe. Se já pagou, conteste o Pix no app do seu banco agora. Se digitou senha ou cartão, ligue para o banco e peça o bloqueio.");
+    // "Mudei de número, me faz um Pix": antes de empréstimo, que faria a conta do valor
+    if (/\b(numero novo|novo numero|outro numero|numero diferente|(mudou|trocou|mudei|troquei) (de|o) numero)\b/.test(t) && /\b(pix|dinheiro|grana|emprest\w+|ped\w+|pagar)\b/.test(t) && !/\b(cadastr\w+|minha chave)\b/.test(t)) return base(topic("falso parente"), "slow", "Ligue para a pessoa antes");
     // Pix por engano: quem recebeu não deve lançar como renda, e quem mandou não tem o MED
     if (/\bpix\b/.test(t) && /\b(errad[oa]|engano|sem querer)\b/.test(t) && !/\b(golpe|valor errado|lancei|anotei)\b/.test(t)) return /\b(recebi|caiu|entrou|chegou|(me )?mandaram|me mandou|fizeram)\b/.test(t) ? base(topic("recebi pix errado"), "slow", "Não gaste e não faça outro Pix") : base(topic("pix errado"), "info", "Fale logo com quem recebeu");
     // O outro gastou muito ou escondido: é conversa de casal, não compra
@@ -257,6 +262,7 @@ export function rub(BASE: any[], comandos: any) {
     if (/\b(ta errad\w|esta errad\w|nao e isso|errou|voce errou|nada a ver|nao foi isso|resposta errada)\b/.test(t)) return { ...say("chat", "Me ajude a acertar", "O que ficou errado: o saldo, um dinheiro que ainda vai entrar ou a minha resposta?"), chips: ["Ainda vou receber", "O saldo está errado", "Te ensinar"], hold: { ...(open || {}), unknown: last?.q || h0?.unknown } };
     if (/\b(saldo (esta|ta) errado|corrigir (o )?saldo|mudar (o )?saldo|atualizar (o )?saldo)\b/.test(t)) return say("ask", "Vamos corrigir o saldo", "Informe quanto há na conta hoje.", { fix: true });
     if (/\b(sobrou|sobra) do mes (passado|anterior)\b|\bsobrou do mes\b/.test(t)) return { ...say("ask", "Entendi, é a sobra do mês passado", "Ainda vai entrar dinheiro neste mês? Me diga quanto e o dia, como “2000 no dia 5”, e eu refaço as contas."), hold: { teach: { kind: "renda", amount: 0, date: "", every: false }, then: open } };
+    if (/\bsobr(ou|aram)\b/.test(t) && !/\bquanto\b/.test(t) && !x0 && (/\b(dinheir\w+|grana|graninha|trocado)\b/.test(t) || (ms.length && /\b(o ?que|oq|faco|fazer|guardo|guardar|gasto|gastar)\b/.test(t)))) return base(topic("dinheiro extra"), "info", "Que bom que sobrou!");
     if (/\b(to|estou|tou|fiquei|estamos|tamo) (sem dinheiro|sem grana|dur[oa]s?|lis[oa]s?|quebrad[oa]s?|sem nada|apertad[oa]s?|no vermelho)\b|\b(acabou o dinheiro|dinheiro acabou)\b/.test(t)) return { ...say("slow", "Vamos passar por isso", `Até entrar dinheiro, só comida, remédio e contas com risco de corte. ${A.num?.inc ? `No dia ${day2(A.num.inc.date)} entram ${R(A.num.inc.amount)}.` : "Me diga quando entra mais, que eu monto a conta até lá."}`), chips: A.num?.inc ? ["Como sair das dívidas?"] : ["Ainda vou receber", "Como sair das dívidas?"] };
     if (/\b(to|estou|tou|ando|me sinto)\b.{0,12}\b(triste|ansios\w|estressad\w|cansad\w|preocupad\w|desanimad\w|mal)\b/.test(t)) return say("chat", "Sinto muito que esteja assim", "Dinheiro apertado pesa mesmo. Se quiser, olhamos uma coisa pequena de cada vez. E conversar com alguém de confiança ajuda mais do que qualquer conta.", { chips: ["Resumo do mês", "Quanto posso gastar?"] });
     if (/^(tchau|ate mais|ate logo|ate amanha|falou|flw|fui)\b.{0,10}$/.test(t)) return say("chat", "Até mais!", "Se pensar em comprar alguma coisa, me chame antes.");
@@ -265,6 +271,8 @@ export function rub(BASE: any[], comandos: any) {
     if (/^(ainda )?(vou|vamos) receber( mais)?$/.test(t)) return teach(app, { kind: "renda", amount: 0, date: "", every: false }, open);
     // Insistiu depois de um "evite": acolhe, não muda a conta e dá uma saída
     if (h0?.cat && h0.cat !== "saude" && /^(stop|slow)$/.test(last.level) && /^((ah|ai|poxa|mas|so que|eu|a gente|nos|to|estou)[, ]+)*((quero|queria|queremos|preciso)( muito| mto| mt| tanto| demais| mesmo)+|com muita vontade|mereco|merecemos|so hoje|so dessa vez|so um pouquinho)$/.test(t)) return { ...say(last.level, "Querer é normal", /^(delivery|restaurante|padaria)$/.test(h0.cat) ? "A conta não mudou, mas dá para matar a vontade gastando menos: uma versão feita em casa ou uma porção menor. Me diga um valor mais baixo e eu refaço." : "A conta não mudou. Anote o nome e o preço, espere pelo menos um dia e procure usado ou em promoção. Se achar por menos, me diga o valor e eu refaço."), hold: h0, chips: A.num?.inc ? undefined : ["Ainda vou receber"] };
+    // "E o que eu faço então?" depois de um "evite": dá saídas, sem mudar a conta
+    if (h0?.cat && h0.total && !h0.lend && h0.cat !== "saude" && /^(stop|slow)$/.test(last.level) && /^((e|mas|entao|ai|agora) )*(o ?que|oq|q)( e)?( que)? (eu |a gente |nos )?(faco|faz|fazemos|posso fazer|devo fazer)( entao| agora| ne)*$/.test(t)) return { ...say(last.level, "Escolha uma destas saídas", `Espere ${A.num?.inc ? `o dia ${day2(A.num.inc.date)}, quando entra dinheiro` : "entrar dinheiro"}; procure uma opção mais barata e me diga o valor; ou deixe de gastar ${R(h0.each || h0.total)} em outra coisa antes. Se for conta ou necessidade, me conte, que aí a resposta muda.`), hold: h0, chips: A.num?.inc ? undefined : ["Ainda vou receber"] };
     // Continuação da conversa: preço corrigido, "foi receitado"
     if (last?.hold?.cat) {
       const h = last.hold;
